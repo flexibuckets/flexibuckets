@@ -10,6 +10,9 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 > - `POST /api/update-folder-size`, `POST /api/get-parent-key` and `POST /api/buckets/check-limit` are unauthenticated too.
 > - `DELETE /api/buckets/[id]` checks the session but not ownership, so any signed-in user can delete any bucket by id. Audit every `[id]` route for this.
 >
+> - `POST /api/download-shared-items` takes any `subFolderId`/`selectedItems` without checking they are inside the shared folder, so any folder link can download any folder (v2 checks every id against the shared tree).
+> - Share tokens are 6 characters from `Math.random()` (v2: 22 random characters; old tokens keep working, and unknown-token lookups are rate-limited per IP).
+>
 > These will not be patched in v1, because v2 replaces it. v2 handlers must require a session (admin for settings) and check ownership or team permission on every id they touch.
 
 | Done | Methods | v1 path | Auth |
@@ -29,11 +32,11 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 | [x] | GET POST | `/api/buckets/import-objects` → `POST /api/v2/buckets/{id}/import` | full access; skips known keys, so it can be re-run |
 | [ ] | GET | `/api/check-updates` | session |
 | [x] | POST | `/api/delete-file` → `DELETE /api/v2/files/{id}` | full access, or read-write on your own upload |
-| [ ] | POST | `/api/delete-shared-file` | session |
+| [x] | POST | `/api/delete-shared-file` → `DELETE /api/v2/{files,folders}/{id}/share` | the link's maker, or full access |
 | [ ] | GET | `/api/dns/check` | **none found** |
 | [x] | GET | `/api/download-folder/[folderId]` → `GET /api/v2/folders/{id}/zip` | read access; streamed, not built in memory |
-| [ ] | POST | `/api/download-shared-items` | **none found** |
-| [ ] | GET | `/api/download/[shortUrl]` | **none found** |
+| [x] | POST | `/api/download-shared-items` → `GET /api/v2/public/shares/{token}/download?fileId=` and `/zip?folderId=` | token; items must be inside the shared folder |
+| [x] | GET | `/api/download/[shortUrl]` | token (same path; redirects to S3 instead of streaming) |
 | [x] | GET | `/api/download/user-file/[fileid]` → `GET /api/v2/files/{id}/download` (`?redirect=1`, `?inline=1`) | read access |
 | [ ] | POST | `/api/execute-update` | session |
 | [x] | GET | `/api/files/[id]` → `GET /api/v2/files/{id}` | read access |
@@ -44,15 +47,15 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 | [ ] | GET POST | `/api/public-upload-links` | session |
 | [ ] | GET | `/api/public-upload/info/[token]` | **none found** |
 | [ ] | POST | `/api/public-upload/submit/[token]` | **none found** |
-| [ ] | POST | `/api/refresh-expiring-shares` | session |
+| [x] | POST | `/api/refresh-expiring-shares` → not needed: links without an expiry never expire in v2 | — |
 | [ ] | GET | `/api/session` | session |
 | [ ] | GET POST | `/api/settings/domain` | **none found** |
 | [ ] | POST | `/api/settings/domain/validate` | **none found** |
 | [ ] | GET POST | `/api/settings/email` | session |
 | [ ] | POST | `/api/settings/email/test` | session |
-| [ ] | POST | `/api/share-folder` | session |
-| [ ] | GET | `/api/shared-folder-structure/[sharedFolderId]` | **none found** |
-| [ ] | GET | `/api/shared/preview/[shortUrl]` | **none found** |
+| [x] | POST | `/api/share-folder` → `PUT /api/v2/folders/{id}/share` | read-write |
+| [x] | GET | `/api/shared-folder-structure/[sharedFolderId]` → `GET /api/v2/public/shares/{token}/items?folderId=` (paged, one level) | token |
+| [x] | GET | `/api/shared/preview/[shortUrl]` → `GET /api/v2/public/shares/{token}/download?inline=1` | token |
 | [ ] | GET | `/api/teams/[teamId]/access` | session |
 | [ ] | DELETE GET POST | `/api/teams/[teamId]/buckets` | session |
 | [ ] | DELETE PUT | `/api/teams/[teamId]/members/[userId]` | session |
@@ -69,13 +72,13 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 | [x] | GET | `/api/v1/buckets` | api key / session (same path and shape) |
 | [x] | GET | `/api/v1/files/[id]/download` | api key / session (same path and shape) |
 | [x] | DELETE PATCH | `/api/v1/files/[id]` | api key / session (same path and shape) |
-| [ ] | POST | `/api/v1/files/[id]/share` | api key / session |
+| [x] | POST | `/api/v1/files/[id]/share` | api key / session (same shape; `isInfinite` now means no expiry) |
 | [x] | POST | `/api/v1/files/upload-complete` | api key / session (same path and shape) |
 | [x] | POST | `/api/v1/files/upload-request` | api key / session (same shape; single PUT up to 5 GiB) |
 | [x] | DELETE PATCH | `/api/v1/folders/[id]` | api key / session (same path and shape) |
-| [ ] | POST | `/api/v1/folders/[id]/share` | api key / session |
+| [x] | POST | `/api/v1/folders/[id]/share` | api key / session (same shape) |
 | [x] | POST | `/api/v1/folders` | api key / session (find-or-create, as v1) |
-| [ ] | GET | `/api/v1/shared/[shortUrl]` | **none found** |
+| [x] | GET | `/api/v1/shared/[shortUrl]` | token (same shape; unknown or expired links are 404, not 200 `null`) |
 | [ ] | DELETE PATCH | `/api/webhooks/[webhookId]` | session |
 | [ ] | POST | `/api/webhooks/[webhookId]/test` | session |
 | [ ] | GET POST | `/api/webhooks` | session |
@@ -103,3 +106,7 @@ v1 did much of its work in Next.js server actions (`src/lib/s3.ts`, `src/lib/dbo
 | `createManyFiles`, `uploadFile`, `handleTeamFileUpload` | `POST /api/v2/buckets/{id}/uploads` → PUT to S3 → `POST /api/v2/uploads/{id}/complete` |
 | (new) resumable large uploads | `GET /api/v2/uploads/{id}` (parts already uploaded), `POST /api/v2/uploads/{id}/sign`, `DELETE /api/v2/uploads/{id}` |
 | `importExistingBucketObjects` | `POST /api/v2/buckets/{id}/import` |
+| `shareFile`, `shareFolder` | `PUT /api/v2/{files,folders}/{id}/share` (`expiresAt`, or `null` for never) |
+| `getSharedFiles` | `GET /api/v2/shares` |
+| `getSharedFileInfo`, `getSharedFolderInfo` | `GET /api/v2/public/shares/{token}` |
+| share pages `/shared/[shorturl]`, `/shared/folder/[shorturl]` | web UI page `/s/{token}` (Phase 2); the old page paths must redirect there |

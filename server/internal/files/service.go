@@ -109,6 +109,9 @@ type Options struct {
 	SingleTTL          time.Duration // how long a single-PUT upload may take
 	MultipartTTL       time.Duration // how long a multipart upload can be resumed
 	ImportLimit        int           // objects listed per import call
+
+	// PublicURL is where the web UI is served, for building share links.
+	PublicURL string
 }
 
 type Service struct {
@@ -468,7 +471,10 @@ func (s *Service) WriteZip(ctx context.Context, act Actor, folderID string, star
 		return err
 	}
 	s.audit.Log(ctx, s.entry(act, v, "FILE_DOWNLOAD", "folder", f.ID, f.Name, map[string]any{"files": len(files), "zip": true}))
+	return s.writeZip(ctx, c, f, files, start)
+}
 
+func (s *Service) writeZip(ctx context.Context, c s3x.Conn, f Folder, files []TreeFile, start func(name string) io.Writer) error {
 	root := ZipEntryPath(f.Name)
 	if root == "" {
 		root = "folder"

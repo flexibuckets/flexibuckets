@@ -169,6 +169,15 @@ type Store interface {
 	// the confirmed size and removes the session.
 	CompleteUpload(ctx context.Context, sessionID string, size int64) (File, error)
 
+	// Share links (see shares_store.go).
+	GetShare(ctx context.Context, kind, itemID string) (ShareRow, error)
+	UpsertShare(ctx context.Context, r ShareRow) (ShareRow, bool, error)
+	DeleteShare(ctx context.Context, kind, itemID string) error
+	ShareByToken(ctx context.Context, token string) (ShareRow, error)
+	ListShares(ctx context.Context, sharedByID string) ([]ShareRow, error)
+	CountShareDownload(ctx context.Context, r ShareRow, bytes int64) error
+	FolderInTree(ctx context.Context, rootID, folderID string) (bool, error)
+
 	KnownKeys(ctx context.Context, bucketID string) (map[string]bool, error)
 	Import(ctx context.Context, bucketID, userID string, objs []ImportObject) (ImportResult, error)
 }

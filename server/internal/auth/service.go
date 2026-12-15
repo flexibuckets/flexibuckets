@@ -19,6 +19,7 @@ import (
 
 	"github.com/flexibuckets/flexibuckets/server/internal/crypto"
 	"github.com/flexibuckets/flexibuckets/server/internal/ids"
+	"github.com/flexibuckets/flexibuckets/server/internal/ratelimit"
 )
 
 const (
@@ -42,7 +43,7 @@ type Service struct {
 	log     *slog.Logger
 	ttl     time.Duration
 	now     func() time.Time
-	limiter *limiter
+	limiter *ratelimit.Limiter
 }
 
 type Options struct {
@@ -75,7 +76,7 @@ func NewService(store Store, o Options) *Service {
 		log:     o.Logger,
 		ttl:     o.SessionTTL,
 		now:     o.Now,
-		limiter: newLimiter(o.LoginAttempts, o.LoginWindow, o.Now),
+		limiter: ratelimit.New(o.LoginAttempts, o.LoginWindow, o.Now),
 	}
 }
 
@@ -159,25 +160,25 @@ func (s *Service) Register(ctx context.Context, email, password, name string, me
 func (s *Service) Login(ctx context.Context, email, password string, meta ClientMeta) (User, string, error) {
 	emailKey := "email:" + strings.ToLower(strings.TrimSpace(email))
 	ipKey := "ip:" + meta.IP
-	if !s.limiter.allow(ipKey) || !s.limiter.allow(emailKey) {
+	if !s.limiter.Allow(ipKey) || !s.limiter.Allow(emailKey) {
 		return User{}, "", ErrRateLimited
 	}
 	u, err := s.store.UserByEmail(ctx, strings.TrimSpace(email))
 	if errors.Is(err, ErrNotFound) || (err == nil && u.PasswordHash == "") {
 		crypto.CheckPassword(dummyHash, password)
-		s.limiter.fail(ipKey)
-		s.limiter.fail(emailKey)
+		s.limiter.Fail(ipKey)
+		s.limiter.Fail(emailKey)
 		return User{}, "", ErrBadLogin
 	}
 	if err != nil {
 		return User{}, "", err
 	}
 	if !crypto.CheckPassword(u.PasswordHash, password) {
-		s.limiter.fail(ipKey)
-		s.limiter.fail(emailKey)
+		s.limiter.Fail(ipKey)
+		s.limiter.Fail(emailKey)
 		return User{}, "", ErrBadLogin
 	}
-	s.limiter.reset(emailKey)
+	s.limiter.Reset(emailKey)
 
 	token, id := NewToken()
 	now := s.now().UTC()
@@ -241,7 +242,7 @@ func (s *Service) CleanupLoop(ctx context.Context, every time.Duration) {
 		} else if n > 0 {
 			s.log.Info("deleted expired sessions", "count", n)
 		}
-		s.limiter.sweep()
+		s.limiter.Sweep()
 		select {
 		case <-ctx.Done():
 			return

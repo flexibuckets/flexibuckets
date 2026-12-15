@@ -1,13 +1,15 @@
-package auth
+// Package ratelimit counts failed attempts per key, e.g. bad logins or
+// guesses at share-link tokens.
+package ratelimit
 
 import (
 	"sync"
 	"time"
 )
 
-// limiter counts failed attempts per key in a fixed window. In-memory is
+// Limiter counts failed attempts per key in a fixed window. In-memory is
 // enough for a single self-hosted server; it resets on restart.
-type limiter struct {
+type Limiter struct {
 	mu     sync.Mutex
 	max    int
 	window time.Duration
@@ -20,11 +22,16 @@ type window struct {
 	fails int
 }
 
-func newLimiter(max int, w time.Duration, now func() time.Time) *limiter {
-	return &limiter{max: max, window: w, now: now, hits: map[string]*window{}}
+// New allows max failures per key within each window w.
+func New(max int, w time.Duration, now func() time.Time) *Limiter {
+	if now == nil {
+		now = time.Now
+	}
+	return &Limiter{max: max, window: w, now: now, hits: map[string]*window{}}
 }
 
-func (l *limiter) allow(key string) bool {
+// Allow reports whether key is under its failure limit.
+func (l *Limiter) Allow(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	w := l.hits[key]
@@ -34,7 +41,8 @@ func (l *limiter) allow(key string) bool {
 	return w.fails < l.max
 }
 
-func (l *limiter) fail(key string) {
+// Fail records a failure for key.
+func (l *Limiter) Fail(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
@@ -49,14 +57,15 @@ func (l *limiter) fail(key string) {
 	w.fails++
 }
 
-func (l *limiter) reset(key string) {
+// Reset forgets key, e.g. after a successful login.
+func (l *Limiter) Reset(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.hits, key)
 }
 
-// sweep drops expired windows so the map can't grow without bound.
-func (l *limiter) sweep() {
+// Sweep drops expired windows so the map can't grow without bound.
+func (l *Limiter) Sweep() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.sweepLocked(l.now())
@@ -65,7 +74,7 @@ func (l *limiter) sweep() {
 // maxTrackedKeys bounds memory between sweeps under a spray of bad logins.
 const maxTrackedKeys = 100_000
 
-func (l *limiter) sweepLocked(now time.Time) {
+func (l *Limiter) sweepLocked(now time.Time) {
 	for k, w := range l.hits {
 		if now.Sub(w.start) >= l.window {
 			delete(l.hits, k)

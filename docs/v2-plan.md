@@ -2,6 +2,8 @@
 
 ## Context
 
+**Product goal:** a self-hosted replacement for Google Drive, OneDrive and Nextcloud that keeps files in your own S3-compatible buckets, because S3 storage costs far less than cloud-drive plans or your own disks. Features are measured against those products. Cost stays low by sending bytes straight between clients and S3 (presigned URLs), never through the server.
+
 FlexiBuckets today is one Next.js 16 app (~34k lines of TS, 65 API routes, Prisma/Postgres, Auth.js v5 beta with a credentials provider, fumadocs). It is a control plane over the user's own S3 buckets. It stores metadata and encrypted credentials, never the files.
 
 The goal is to add **mobile and desktop apps that back up chosen folders to your buckets**. Next.js is a poor host for that. Those clients need a stable, versioned API, long-lived device tokens, and resumable large uploads. The current upload path also streams bytes through Node with `formidable` (`src/app/api/upload-file/route.ts`). Self-hosters also pay for Next: a Node runtime, a Prisma client and a heavy build, when one binary would do.
@@ -78,6 +80,16 @@ Bytes: clients ⇄ S3 directly via presigned (multipart) URLs; server only signs
 **Phase 5: Mobile backup (Expo)**
 - Pairing via QR code, camera-roll and folder backup, Wi-Fi/charging-only toggles, a basic browse/download view.
 - Accept OS limits: iOS background time is opportunistic, so be honest about it in the UI.
+
+## Drive/OneDrive/Nextcloud parity: gaps to schedule
+
+Measured against the product goal, these are expected by people leaving those services and are not in the plan yet. Proposals, not decisions:
+- **Trash with restore** (items kept for N days, then their objects deleted). v1 and v2 delete objects at once today.
+- **Password-protected links** and per-link download toggle (Nextcloud has both).
+- **Sharing with specific people** in the instance, not only teams and public links.
+- **Previews and thumbnails** for images, PDFs and video, generated without pulling every file through the server.
+- **Recent, starred, and storage overview** views.
+- **File versions**, using S3 bucket versioning where the provider supports it.
 
 ## Explicitly out of scope for v2
 Two-way sync, conflict resolution, file versioning UI, end-to-end encryption, multi-tenant SaaS, billing.

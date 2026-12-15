@@ -88,7 +88,7 @@ func run(log *slog.Logger) error {
 	})
 	bucketHTTP := buckets.NewHandler(bucketSvc, buckets.HTTPOptions{Logger: log, TrustProxy: cfg.TrustProxy, PublicURL: cfg.PublicURL})
 
-	fileSvc := files.NewService(files.NewPGStore(pool), bucketSvc, files.Options{Audit: auditLog, Logger: log})
+	fileSvc := files.NewService(files.NewPGStore(pool), bucketSvc, files.Options{Audit: auditLog, Logger: log, PublicURL: cfg.PublicURL})
 	go fileSvc.SweepLoop(ctx, 15*time.Minute)
 	fileHTTP := files.NewHandler(fileSvc, files.HTTPOptions{Logger: log, TrustProxy: cfg.TrustProxy})
 

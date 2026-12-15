@@ -6,9 +6,11 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/flexibuckets/flexibuckets/server/internal/auth"
 	"github.com/flexibuckets/flexibuckets/server/internal/httpx"
+	"github.com/flexibuckets/flexibuckets/server/internal/ratelimit"
 	"github.com/flexibuckets/flexibuckets/server/internal/s3x"
 )
 
@@ -16,6 +18,8 @@ type Handler struct {
 	svc        *Service
 	log        *slog.Logger
 	trustProxy bool
+	// misses counts unknown share tokens per IP.
+	misses *ratelimit.Limiter
 }
 
 type HTTPOptions struct {
@@ -27,7 +31,7 @@ func NewHandler(svc *Service, o HTTPOptions) *Handler {
 	if o.Logger == nil {
 		o.Logger = slog.Default()
 	}
-	return &Handler{svc: svc, log: o.Logger, trustProxy: o.TrustProxy}
+	return &Handler{svc: svc, log: o.Logger, trustProxy: o.TrustProxy, misses: ratelimit.New(60, 10*time.Minute, nil)}
 }
 
 // Routes registers the endpoints; require makes each need a signed-in user.
@@ -54,6 +58,7 @@ func (h *Handler) Routes(mux *http.ServeMux, require func(http.Handler) http.Han
 	r("DELETE /api/v2/folders/{id}", h.deleteFolder)
 	r("GET /api/v2/folders/{id}/zip", h.zip)
 
+	h.shareRoutes(mux, r)
 	h.v1Routes(r)
 }
 
@@ -307,6 +312,8 @@ func (h *Handler) fail(w http.ResponseWriter, err error) {
 		httpx.ErrorCode(w, http.StatusConflict, "busy", "Another upload to this path is in progress. Try again when it finishes.")
 	case errors.As(err, &ie):
 		httpx.JSON(w, http.StatusConflict, map[string]any{"error": ie.Error(), "code": "upload_incomplete", "missingParts": ie.Missing})
+	case errors.Is(err, ErrExpired):
+		httpx.ErrorCode(w, http.StatusGone, "expired", "This link has expired.")
 	case errors.Is(err, ErrNotFound):
 		httpx.ErrorCode(w, http.StatusNotFound, "not_found", "Not found")
 	case errors.Is(err, ErrForbidden):
