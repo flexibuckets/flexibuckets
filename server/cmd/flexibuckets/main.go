@@ -19,6 +19,7 @@ import (
 	"github.com/flexibuckets/flexibuckets/server/internal/config"
 	"github.com/flexibuckets/flexibuckets/server/internal/crypto"
 	"github.com/flexibuckets/flexibuckets/server/internal/db"
+	"github.com/flexibuckets/flexibuckets/server/internal/files"
 	"github.com/flexibuckets/flexibuckets/server/internal/server"
 )
 
@@ -79,16 +80,21 @@ func run(log *slog.Logger) error {
 		Logger:       log,
 	})
 
+	auditLog := audit.NewPG(pool, log)
 	bucketSvc := buckets.NewService(buckets.NewPGStore(pool), cipher, buckets.Options{
-		Audit:             audit.NewPG(pool, log),
+		Audit:             auditLog,
 		Logger:            log,
 		MaxBucketsPerUser: cfg.MaxBucketsPerUser,
 	})
 	bucketHTTP := buckets.NewHandler(bucketSvc, buckets.HTTPOptions{Logger: log, TrustProxy: cfg.TrustProxy, PublicURL: cfg.PublicURL})
 
+	fileSvc := files.NewService(files.NewPGStore(pool), bucketSvc, files.Options{Audit: auditLog, Logger: log})
+	go fileSvc.SweepLoop(ctx, 15*time.Minute)
+	fileHTTP := files.NewHandler(fileSvc, files.HTTPOptions{Logger: log, TrustProxy: cfg.TrustProxy})
+
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           server.New(server.Deps{Auth: authHTTP, Buckets: bucketHTTP, Logger: log, Version: version}),
+		Handler:           server.New(server.Deps{Auth: authHTTP, Buckets: bucketHTTP, Files: fileHTTP, Logger: log, Version: version}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}

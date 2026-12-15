@@ -9,12 +9,14 @@ import (
 
 	"github.com/flexibuckets/flexibuckets/server/internal/auth"
 	"github.com/flexibuckets/flexibuckets/server/internal/buckets"
+	"github.com/flexibuckets/flexibuckets/server/internal/files"
 	"github.com/flexibuckets/flexibuckets/server/internal/httpx"
 )
 
 type Deps struct {
 	Auth    *auth.Handler
 	Buckets *buckets.Handler
+	Files   *files.Handler
 	Logger  *slog.Logger
 	Version string
 }
@@ -28,6 +30,9 @@ func New(d Deps) http.Handler {
 	d.Auth.Routes(mux)
 	if d.Buckets != nil {
 		d.Buckets.Routes(mux, d.Auth.RequireUser)
+	}
+	if d.Files != nil {
+		d.Files.Routes(mux, d.Auth.RequireUser)
 	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "Not found")

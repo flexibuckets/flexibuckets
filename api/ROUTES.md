@@ -26,19 +26,19 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 | [x] | DELETE | `/api/buckets/[id]` → `DELETE /api/v2/buckets/{id}` | owner only; disconnects, never deletes objects |
 | [x] | POST | `/api/buckets/check-limit` → limit enforced in `POST /api/v2/buckets` (`MAX_BUCKETS_PER_USER`) | session or API key |
 | [x] | POST | `/api/buckets/cors` → `POST /api/v2/buckets/{id}/cors` | owner only |
-| [ ] | GET POST | `/api/buckets/import-objects` | session |
+| [x] | GET POST | `/api/buckets/import-objects` → `POST /api/v2/buckets/{id}/import` | full access; skips known keys, so it can be re-run |
 | [ ] | GET | `/api/check-updates` | session |
-| [ ] | POST | `/api/delete-file` | session |
+| [x] | POST | `/api/delete-file` → `DELETE /api/v2/files/{id}` | full access, or read-write on your own upload |
 | [ ] | POST | `/api/delete-shared-file` | session |
 | [ ] | GET | `/api/dns/check` | **none found** |
-| [ ] | GET | `/api/download-folder/[folderId]` | session |
+| [x] | GET | `/api/download-folder/[folderId]` → `GET /api/v2/folders/{id}/zip` | read access; streamed, not built in memory |
 | [ ] | POST | `/api/download-shared-items` | **none found** |
 | [ ] | GET | `/api/download/[shortUrl]` | **none found** |
-| [ ] | GET | `/api/download/user-file/[fileid]` | session |
+| [x] | GET | `/api/download/user-file/[fileid]` → `GET /api/v2/files/{id}/download` (`?redirect=1`, `?inline=1`) | read access |
 | [ ] | POST | `/api/execute-update` | session |
-| [ ] | GET | `/api/files/[id]` | session |
-| [ ] | POST | `/api/files/team` | session |
-| [ ] | POST | `/api/get-parent-key` | **none found** |
+| [x] | GET | `/api/files/[id]` → `GET /api/v2/files/{id}` | read access |
+| [x] | POST | `/api/files/team` → `POST /api/v2/buckets/{id}/uploads` (team buckets use the same endpoint) | read-write |
+| [x] | POST | `/api/get-parent-key` → not needed: the server builds object keys | — |
 | [ ] | GET | `/api/health` | **none found** |
 | [ ] | DELETE | `/api/public-upload-links/[linkId]` | session |
 | [ ] | GET POST | `/api/public-upload-links` | session |
@@ -59,22 +59,22 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 | [ ] | POST | `/api/teams/[teamId]/members` | session |
 | [ ] | DELETE PUT | `/api/teams/[teamId]` | session |
 | [ ] | GET POST | `/api/teams` | session |
-| [ ] | POST | `/api/update-folder-size` | **none found** |
+| [x] | POST | `/api/update-folder-size` → not needed: sizes are kept by the server in the same transaction | — |
 | [ ] | GET | `/api/update-status` | session |
-| [ ] | POST | `/api/upload-file/get-presigned-url` | session |
-| [ ] | POST | `/api/upload-file` | **none found** |
-| [ ] | POST | `/api/upload-file/team-presigned-url` | session |
-| [ ] | GET | `/api/v1/buckets/[id]/files` | api key / session |
+| [x] | POST | `/api/upload-file/get-presigned-url` → `POST /api/v2/buckets/{id}/uploads` | read-write; keys never reach the browser |
+| [x] | POST | `/api/upload-file` → `POST /api/v2/buckets/{id}/uploads` (bytes go to S3, not through the server) | read-write |
+| [x] | POST | `/api/upload-file/team-presigned-url` → `POST /api/v2/buckets/{id}/uploads` | read-write |
+| [x] | GET | `/api/v1/buckets/[id]/files` | api key / session (same path and shape) |
 | [x] | GET | `/api/v1/buckets/[id]` | api key / session (same path and shape) |
 | [x] | GET | `/api/v1/buckets` | api key / session (same path and shape) |
-| [ ] | GET | `/api/v1/files/[id]/download` | api key / session |
-| [ ] | DELETE PATCH | `/api/v1/files/[id]` | api key / session |
+| [x] | GET | `/api/v1/files/[id]/download` | api key / session (same path and shape) |
+| [x] | DELETE PATCH | `/api/v1/files/[id]` | api key / session (same path and shape) |
 | [ ] | POST | `/api/v1/files/[id]/share` | api key / session |
-| [ ] | POST | `/api/v1/files/upload-complete` | api key / session |
-| [ ] | POST | `/api/v1/files/upload-request` | api key / session |
-| [ ] | DELETE PATCH | `/api/v1/folders/[id]` | api key / session |
+| [x] | POST | `/api/v1/files/upload-complete` | api key / session (same path and shape) |
+| [x] | POST | `/api/v1/files/upload-request` | api key / session (same shape; single PUT up to 5 GiB) |
+| [x] | DELETE PATCH | `/api/v1/folders/[id]` | api key / session (same path and shape) |
 | [ ] | POST | `/api/v1/folders/[id]/share` | api key / session |
-| [ ] | POST | `/api/v1/folders` | api key / session |
+| [x] | POST | `/api/v1/folders` | api key / session (find-or-create, as v1) |
 | [ ] | GET | `/api/v1/shared/[shortUrl]` | **none found** |
 | [ ] | DELETE PATCH | `/api/webhooks/[webhookId]` | session |
 | [ ] | POST | `/api/webhooks/[webhookId]/test` | session |
@@ -93,3 +93,13 @@ v1 did much of its work in Next.js server actions (`src/lib/s3.ts`, `src/lib/dbo
 | `deleteCompleteBucket` | `DELETE /api/v2/buckets/{id}` |
 | `getBucketDetails` (live size/count) | `GET /api/v2/buckets/{id}/usage` (capped, not on every list) |
 | (new) edit endpoint/region/keys | `PATCH /api/v2/buckets/{id}` |
+| `getBucketFiles`, `getTeamBucketFiles`, `getFolderContents`, `getBreadcrumbsLinks` | `GET /api/v2/buckets/{id}/items?folderId=` (paged, with `path`) |
+| (search box) | `GET /api/v2/buckets/{id}/search?q=` (whole bucket) |
+| `createFolder` | `POST /api/v2/buckets/{id}/folders` (`name`, or `path` to create `a/b/c` as needed) |
+| `updateFolderName`, (new) move folder | `PATCH /api/v2/folders/{id}` (`name`, `parentId`) |
+| `deleteFolder` | `DELETE /api/v2/folders/{id}` (207 lists files whose objects could not be deleted) |
+| `renameFile`, `moveFile` | `PATCH /api/v2/files/{id}` (`name`, `folderId`); the object key stays the same |
+| `deleteFile`, `deleteTeamFile` | `DELETE /api/v2/files/{id}` |
+| `createManyFiles`, `uploadFile`, `handleTeamFileUpload` | `POST /api/v2/buckets/{id}/uploads` → PUT to S3 → `POST /api/v2/uploads/{id}/complete` |
+| (new) resumable large uploads | `GET /api/v2/uploads/{id}` (parts already uploaded), `POST /api/v2/uploads/{id}/sign`, `DELETE /api/v2/uploads/{id}` |
+| `importExistingBucketObjects` | `POST /api/v2/buckets/{id}/import` |
