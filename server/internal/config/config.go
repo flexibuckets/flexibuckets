@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -31,6 +32,8 @@ type Config struct {
 	TrustProxy   bool
 	CookieSecure CookieSecure
 	SessionTTL   time.Duration
+	// MaxBucketsPerUser caps how many buckets one user can connect (v1: 20).
+	MaxBucketsPerUser int
 }
 
 func Load() (Config, error) {
@@ -71,6 +74,15 @@ func Load() (Config, error) {
 			errs = append(errs, fmt.Errorf("SESSION_TTL must be a Go duration of at least 1m, got %q", v))
 		} else {
 			c.SessionTTL = d
+		}
+	}
+	c.MaxBucketsPerUser = 20
+	if v := os.Getenv("MAX_BUCKETS_PER_USER"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			errs = append(errs, fmt.Errorf("MAX_BUCKETS_PER_USER must be a positive number, got %q", v))
+		} else {
+			c.MaxBucketsPerUser = n
 		}
 	}
 	return c, errors.Join(errs...)

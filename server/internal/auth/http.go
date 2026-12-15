@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
@@ -93,7 +92,7 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in credentials
-	if !decode(w, r, &in) {
+	if !httpx.Decode(w, r, &in, 16<<10) {
 		return
 	}
 	meta := h.meta(r)
@@ -129,7 +128,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in credentials
-	if !decode(w, r, &in) {
+	if !httpx.Decode(w, r, &in, 16<<10) {
 		return
 	}
 	u, token, err := h.svc.Login(r.Context(), in.Email, in.Password, h.meta(r))
@@ -180,13 +179,18 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
-		if authz := r.Header.Get("Authorization"); authz != "" {
-			scheme, key, ok := strings.Cut(authz, " ")
+		// v1 clients send the key in X-API-Key; v2 also accepts a Bearer token.
+		key, hasKey := strings.TrimSpace(r.Header.Get("X-API-Key")), r.Header.Get("X-API-Key") != ""
+		if authz := r.Header.Get("Authorization"); authz != "" && !hasKey {
+			scheme, k, ok := strings.Cut(authz, " ")
 			if !ok || !strings.EqualFold(scheme, "Bearer") {
 				httpx.Error(w, http.StatusUnauthorized, "Unsupported Authorization header")
 				return
 			}
-			u, err := h.svc.UserForAPIKey(ctx, strings.TrimSpace(key))
+			key, hasKey = strings.TrimSpace(k), true
+		}
+		if hasKey {
+			u, err := h.svc.UserForAPIKey(ctx, key)
 			if errors.Is(err, ErrNotFound) {
 				httpx.Error(w, http.StatusUnauthorized, "Invalid API key")
 				return
@@ -318,20 +322,6 @@ func ClientIP(r *http.Request, trustProxy bool) string {
 		return r.RemoteAddr
 	}
 	return host
-}
-
-func decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(strings.ToLower(ct), "application/json") {
-		httpx.Error(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
-		return false
-	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		httpx.Error(w, http.StatusBadRequest, "Invalid JSON body")
-		return false
-	}
-	return true
 }
 
 func (h *Handler) serverError(w http.ResponseWriter, err error) {

@@ -8,11 +8,13 @@ import (
 	"time"
 
 	"github.com/flexibuckets/flexibuckets/server/internal/auth"
+	"github.com/flexibuckets/flexibuckets/server/internal/buckets"
 	"github.com/flexibuckets/flexibuckets/server/internal/httpx"
 )
 
 type Deps struct {
 	Auth    *auth.Handler
+	Buckets *buckets.Handler
 	Logger  *slog.Logger
 	Version string
 }
@@ -24,6 +26,9 @@ func New(d Deps) http.Handler {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "version": d.Version})
 	})
 	d.Auth.Routes(mux)
+	if d.Buckets != nil {
+		d.Buckets.Routes(mux, d.Auth.RequireUser)
+	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "Not found")
 	})

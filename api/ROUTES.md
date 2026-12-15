@@ -23,9 +23,9 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 | [x] | POST | `/api/auth/signin` → `/api/v2/auth/login` (+ `logout`, `me`, `setup`) | public, rate-limited |
 | [ ] | POST | `/api/backup/export` | session |
 | [ ] | POST | `/api/backup/import` | session |
-| [ ] | DELETE | `/api/buckets/[id]` | session |
-| [ ] | POST | `/api/buckets/check-limit` | **none found** |
-| [ ] | POST | `/api/buckets/cors` | session |
+| [x] | DELETE | `/api/buckets/[id]` → `DELETE /api/v2/buckets/{id}` | owner only; disconnects, never deletes objects |
+| [x] | POST | `/api/buckets/check-limit` → limit enforced in `POST /api/v2/buckets` (`MAX_BUCKETS_PER_USER`) | session or API key |
+| [x] | POST | `/api/buckets/cors` → `POST /api/v2/buckets/{id}/cors` | owner only |
 | [ ] | GET POST | `/api/buckets/import-objects` | session |
 | [ ] | GET | `/api/check-updates` | session |
 | [ ] | POST | `/api/delete-file` | session |
@@ -65,8 +65,8 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 | [ ] | POST | `/api/upload-file` | **none found** |
 | [ ] | POST | `/api/upload-file/team-presigned-url` | session |
 | [ ] | GET | `/api/v1/buckets/[id]/files` | api key / session |
-| [ ] | GET | `/api/v1/buckets/[id]` | api key / session |
-| [ ] | GET | `/api/v1/buckets` | api key / session |
+| [x] | GET | `/api/v1/buckets/[id]` | api key / session (same path and shape) |
+| [x] | GET | `/api/v1/buckets` | api key / session (same path and shape) |
 | [ ] | GET | `/api/v1/files/[id]/download` | api key / session |
 | [ ] | DELETE PATCH | `/api/v1/files/[id]` | api key / session |
 | [ ] | POST | `/api/v1/files/[id]/share` | api key / session |
@@ -79,3 +79,17 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 | [ ] | DELETE PATCH | `/api/webhooks/[webhookId]` | session |
 | [ ] | POST | `/api/webhooks/[webhookId]/test` | session |
 | [ ] | GET POST | `/api/webhooks` | session |
+
+## v1 server actions now covered by v2 endpoints
+
+v1 did much of its work in Next.js server actions (`src/lib/s3.ts`, `src/lib/dboperations.ts`) instead of routes:
+
+| v1 action | v2 endpoint |
+|---|---|
+| `getAllBuckets`, `getTeamBuckets` | `GET /api/v2/buckets` (owned and team buckets, each with `access`) |
+| `verifyS3Credentials` | `POST /api/v2/buckets/verify` |
+| `addS3Credentials` | `POST /api/v2/buckets` (verifies first) |
+| `verifyBucketUser` | `GET /api/v2/buckets/{id}` |
+| `deleteCompleteBucket` | `DELETE /api/v2/buckets/{id}` |
+| `getBucketDetails` (live size/count) | `GET /api/v2/buckets/{id}/usage` (capped, not on every list) |
+| (new) edit endpoint/region/keys | `PATCH /api/v2/buckets/{id}` |

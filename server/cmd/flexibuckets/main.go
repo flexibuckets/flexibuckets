@@ -13,7 +13,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/flexibuckets/flexibuckets/server/internal/audit"
 	"github.com/flexibuckets/flexibuckets/server/internal/auth"
+	"github.com/flexibuckets/flexibuckets/server/internal/buckets"
 	"github.com/flexibuckets/flexibuckets/server/internal/config"
 	"github.com/flexibuckets/flexibuckets/server/internal/crypto"
 	"github.com/flexibuckets/flexibuckets/server/internal/db"
@@ -40,7 +42,8 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	// Fail fast on a bad key rather than on the first bucket request.
-	if _, err := crypto.NewCipher(cfg.EncryptionKey); err != nil {
+	cipher, err := crypto.NewCipher(cfg.EncryptionKey)
+	if err != nil {
 		return err
 	}
 
@@ -76,9 +79,16 @@ func run(log *slog.Logger) error {
 		Logger:       log,
 	})
 
+	bucketSvc := buckets.NewService(buckets.NewPGStore(pool), cipher, buckets.Options{
+		Audit:             audit.NewPG(pool, log),
+		Logger:            log,
+		MaxBucketsPerUser: cfg.MaxBucketsPerUser,
+	})
+	bucketHTTP := buckets.NewHandler(bucketSvc, buckets.HTTPOptions{Logger: log, TrustProxy: cfg.TrustProxy, PublicURL: cfg.PublicURL})
+
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           server.New(server.Deps{Auth: authHTTP, Logger: log, Version: version}),
+		Handler:           server.New(server.Deps{Auth: authHTTP, Buckets: bucketHTTP, Logger: log, Version: version}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
