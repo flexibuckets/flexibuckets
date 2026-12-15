@@ -598,11 +598,16 @@ func (s *pgStore) ReserveUpload(ctx context.Context, ss Session, c Conflict) (Se
 		if len(ss.Key) > 1024 {
 			return &ValidationError{Msg: fmt.Sprintf("The full path is %d bytes; S3 allows 1024. Use a shorter name or fewer folders.", len(ss.Key))}
 		}
+		if ss.LinkID != "" {
+			if err := linkHasRoom(ctx, tx, ss.LinkID); err != nil {
+				return err
+			}
+		}
 		_, err = tx.Exec(ctx, `INSERT INTO fb_upload_sessions (id, user_id, credential_id, folder_id, file_id, replace, name,
-				content_type, size, s3_key, part_size, created_at, expires_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+				content_type, size, s3_key, part_size, created_at, expires_at, public_link_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NULLIF($14, ''))`,
 			ss.ID, ss.UserID, ss.BucketID, ss.FolderID, ss.FileID, ss.Replace, ss.Name,
-			ss.ContentType, ss.Size, ss.Key, ss.PartSize, ss.CreatedAt, ss.ExpiresAt)
+			ss.ContentType, ss.Size, ss.Key, ss.PartSize, ss.CreatedAt, ss.ExpiresAt, ss.LinkID)
 		if isUnique(err) {
 			return ErrBusy
 		}
@@ -617,12 +622,12 @@ func (s *pgStore) SetMultipart(ctx context.Context, sessionID, uploadID string) 
 }
 
 const sessionCols = `id, user_id, credential_id, folder_id, file_id, replace, name, content_type, size, s3_key,
-	COALESCE(multipart_id, ''), part_size, created_at, expires_at`
+	COALESCE(multipart_id, ''), part_size, created_at, expires_at, COALESCE(public_link_id, '')`
 
 func scanSession(r pgx.Row) (Session, error) {
 	var s Session
 	err := r.Scan(&s.ID, &s.UserID, &s.BucketID, &s.FolderID, &s.FileID, &s.Replace, &s.Name, &s.ContentType, &s.Size,
-		&s.Key, &s.MultipartID, &s.PartSize, &s.CreatedAt, &s.ExpiresAt)
+		&s.Key, &s.MultipartID, &s.PartSize, &s.CreatedAt, &s.ExpiresAt, &s.LinkID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Session{}, ErrNotFound
 	}
@@ -721,6 +726,12 @@ func (s *pgStore) CompleteUpload(ctx context.Context, sessionID string, size int
 				if err := addToFolders(ctx, tx, ss.FolderID, size); err != nil {
 					return err
 				}
+			}
+		}
+		if ss.LinkID != "" {
+			if _, err := tx.Exec(ctx, `UPDATE "PublicUploadLink" SET "currentFileCount" = "currentFileCount" + 1,
+				"updatedAt" = `+utcNow+` WHERE "id" = $1`, ss.LinkID); err != nil {
+				return err
 			}
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM fb_upload_sessions WHERE id = $1`, sessionID); err != nil {

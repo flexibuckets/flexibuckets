@@ -90,6 +90,8 @@ type Session struct {
 	PartSize    int64
 	CreatedAt   time.Time
 	ExpiresAt   time.Time
+	// LinkID: started by a visitor through a public upload link.
+	LinkID string
 }
 
 // Conflict says what to do when the name is already used in the folder.
@@ -183,6 +185,14 @@ type Store interface {
 	ListShares(ctx context.Context, sharedByID string) ([]ShareRow, error)
 	CountShareDownload(ctx context.Context, r ShareRow, bytes int64) error
 	FolderInTree(ctx context.Context, rootID, folderID string) (bool, error)
+
+	// Public upload links (see uploadlinks_store.go).
+	CreateUploadLink(ctx context.Context, l UploadLink) (UploadLink, error)
+	GetUploadLink(ctx context.Context, id string) (UploadLink, error)
+	UploadLinkByToken(ctx context.Context, token string) (UploadLink, error)
+	ListUploadLinks(ctx context.Context, userID string) ([]UploadLink, error)
+	UpdateUploadLink(ctx context.Context, l UploadLink) (UploadLink, error)
+	DeleteUploadLink(ctx context.Context, id string) error
 
 	KnownKeys(ctx context.Context, bucketID string) (map[string]bool, error)
 	Import(ctx context.Context, bucketID, userID string, objs []ImportObject) (ImportResult, error)

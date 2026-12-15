@@ -24,6 +24,13 @@ import (
 // ErrForbidden: the user can see the bucket but not do this.
 var ErrForbidden = errors.New("files: your access to this bucket doesn't allow that")
 
+// TooLargeError: the file is over the size the upload link allows.
+type TooLargeError struct{ Max int64 }
+
+func (e *TooLargeError) Error() string {
+	return fmt.Sprintf("Files can be %d bytes at most through this link.", e.Max)
+}
+
 // IncompleteError: complete was called before every byte reached S3.
 type IncompleteError struct {
 	Missing []int // part numbers not uploaded yet; empty for a single PUT
@@ -815,19 +822,25 @@ func (s *Service) StartUpload(ctx context.Context, act Actor, bucketID string, i
 	if err != nil {
 		return Upload{}, err
 	}
+	return s.startUpload(ctx, act, c, v, bucketID, name, ct, in, "")
+}
 
+// startUpload reserves the upload for a checked name and type, as act, in
+// a bucket act can write to. linkID ties it to a public upload link.
+func (s *Service) startUpload(ctx context.Context, act Actor, c s3x.Conn, v buckets.View, bucketID, name, ct string,
+	in UploadInput, linkID string) (Upload, error) {
 	multipart := in.Size > s.o.MultipartThreshold && !in.single
 	if !multipart && in.Size > s3x.MaxSinglePut {
 		return Upload{}, &ValidationError{Msg: "Files over 5 GiB must be uploaded in parts."}
 	}
 	now := s.now().UTC()
 	ss := Session{ID: ids.New(), UserID: act.UserID, BucketID: bucketID, FolderID: in.FolderID, FileID: ids.New(),
-		Name: name, ContentType: ct, Size: in.Size, CreatedAt: now, ExpiresAt: now.Add(s.o.SingleTTL)}
+		Name: name, ContentType: ct, Size: in.Size, CreatedAt: now, ExpiresAt: now.Add(s.o.SingleTTL), LinkID: linkID}
 	if multipart {
 		ss.PartSize, _ = s3x.PartSize(in.Size, s.o.MinPartSize)
 		ss.ExpiresAt = now.Add(s.o.MultipartTTL)
 	}
-	ss, err = s.store.ReserveUpload(ctx, ss, in.OnConflict)
+	ss, err := s.store.ReserveUpload(ctx, ss, in.OnConflict)
 	if err != nil {
 		return Upload{}, err
 	}
@@ -936,6 +949,15 @@ func (s *Service) CompleteUpload(ctx context.Context, act Actor, id string) (Fil
 	if err != nil {
 		return File{}, err
 	}
+	if ss.LinkID != "" {
+		return File{}, ErrNotFound // finished through the link
+	}
+	return s.complete(ctx, act, c, v, ss, 0, "FILE_UPLOAD")
+}
+
+// complete finishes a session: the object must be in the bucket and, with
+// maxSize > 0, no larger than that (else it is deleted).
+func (s *Service) complete(ctx context.Context, act Actor, c s3x.Conn, v buckets.View, ss Session, maxSize int64, action string) (File, error) {
 	if ss.MultipartID != "" {
 		parts, err := s.s3.ListParts(ctx, c, ss.Key, ss.MultipartID)
 		if err != nil {
@@ -971,6 +993,11 @@ func (s *Service) CompleteUpload(ctx context.Context, act Actor, id string) (Fil
 		return File{}, err
 	}
 	// The presigned PUT doesn't pin the length; record what actually arrived.
+	if maxSize > 0 && info.Size > maxSize {
+		s.s3.Remove(ctx, c, []string{ss.Key})
+		_ = s.store.DeleteSession(ctx, ss.ID)
+		return File{}, &TooLargeError{Max: maxSize}
+	}
 	f, err := s.store.CompleteUpload(ctx, ss.ID, info.Size)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) && !ss.Replace {
@@ -980,8 +1007,11 @@ func (s *Service) CompleteUpload(ctx context.Context, act Actor, id string) (Fil
 		}
 		return File{}, err
 	}
-	s.audit.Log(ctx, s.entry(act, v, "FILE_UPLOAD", "file", f.ID, f.Name, map[string]any{
-		"size": f.Size, "key": f.Key, "replaced": ss.Replace, "multipart": ss.MultipartID != ""}))
+	details := map[string]any{"size": f.Size, "key": f.Key, "replaced": ss.Replace, "multipart": ss.MultipartID != ""}
+	if ss.LinkID != "" {
+		details["uploadLinkId"] = ss.LinkID
+	}
+	s.audit.Log(ctx, s.entry(act, v, action, "file", f.ID, f.Name, details))
 	return f, nil
 }
 

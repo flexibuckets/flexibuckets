@@ -13,6 +13,7 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 > - `POST /api/download-shared-items` takes any `subFolderId`/`selectedItems` without checking they are inside the shared folder, so any folder link can download any folder (v2 checks every id against the shared tree).
 > - `POST /api/teams/[teamId]/buckets` lets any team admin attach any bucket by id, including other people's (v2: only the bucket's owner can share it).
 > - `DELETE /api/teams/[teamId]` fails, because `TeamMember` rows don't cascade (v2 removes them first).
+> - `POST /api/public-upload/submit/[token]` writes `folder/<original name>`, so an uploader can overwrite any file of that name there, and it checks only the size the browser declares (v2: never overwrites, and checks the size that arrived in S3).
 > - Share tokens are 6 characters from `Math.random()` (v2: 22 random characters; old tokens keep working, and unknown-token lookups are rate-limited per IP).
 >
 > These will not be patched in v1, because v2 replaces it. v2 handlers must require a session (admin for settings) and check ownership or team permission on every id they touch.
@@ -45,10 +46,10 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 | [x] | POST | `/api/files/team` → `POST /api/v2/buckets/{id}/uploads` (team buckets use the same endpoint) | read-write |
 | [x] | POST | `/api/get-parent-key` → not needed: the server builds object keys | — |
 | [ ] | GET | `/api/health` | **none found** |
-| [ ] | DELETE | `/api/public-upload-links/[linkId]` | session |
-| [ ] | GET POST | `/api/public-upload-links` | session |
-| [ ] | GET | `/api/public-upload/info/[token]` | **none found** |
-| [ ] | POST | `/api/public-upload/submit/[token]` | **none found** |
+| [x] | DELETE | `/api/public-upload-links/[linkId]` → `DELETE /api/v2/upload-links/{id}` (`PATCH` edits limits, expiry, `disabled`) | the link's maker, or full access to the bucket |
+| [x] | GET POST | `/api/public-upload-links` → `GET /api/v2/upload-links`, `POST /api/v2/buckets/{id}/upload-links` | read-write on the bucket |
+| [x] | GET | `/api/public-upload/info/[token]` | token (same path and shape); v2: `GET /api/v2/public/upload-links/{token}` |
+| [x] | POST | `/api/public-upload/submit/[token]` → `POST /api/v2/public/upload-links/{token}/uploads` → PUT to S3 → `.../uploads/{id}/complete` (also `GET`, `sign`, `DELETE` to resume or cancel) | token |
 | [x] | POST | `/api/refresh-expiring-shares` → not needed: links without an expiry never expire in v2 | — |
 | [ ] | GET | `/api/session` | session |
 | [ ] | GET POST | `/api/settings/domain` | **none found** |
@@ -116,4 +117,5 @@ v1 did much of its work in Next.js server actions (`src/lib/s3.ts`, `src/lib/dbo
 | `generateTeamInviteLink` | `POST /api/v2/teams/{id}/invite-code` (new code), `DELETE` (turn joining by code off) |
 | `removeTeamMemberFiles` | not ported: removing someone keeps their uploads in the team's buckets |
 | team member limits (`maxMembers`, `teamMaxMembers`) | not enforced: a self-hosted instance has no plan limits |
+| upload link page `/upload/[token]` | web UI page `/u/{token}` (Phase 2); the old path must redirect there. Limits: `maxFileSize` is per file in v2 (v1: per submission), 0 for none |
 | share pages `/shared/[shorturl]`, `/shared/folder/[shorturl]` | web UI page `/s/{token}` (Phase 2); the old page paths must redirect there |

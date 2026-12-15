@@ -60,6 +60,7 @@ func (h *Handler) Routes(mux *http.ServeMux, require func(http.Handler) http.Han
 
 	h.shareRoutes(mux, r)
 	h.trashRoutes(r)
+	h.uploadLinkRoutes(mux, r)
 	h.v1Routes(r)
 }
 
@@ -305,6 +306,7 @@ func (h *Handler) fail(w http.ResponseWriter, err error) {
 	var nt *NameTakenError
 	var ie *IncompleteError
 	var se *s3x.Error
+	var tooLarge *TooLargeError
 	switch {
 	case errors.As(err, &ve):
 		httpx.ErrorCode(w, http.StatusBadRequest, "invalid", ve.Msg)
@@ -315,6 +317,10 @@ func (h *Handler) fail(w http.ResponseWriter, err error) {
 		httpx.ErrorCode(w, http.StatusConflict, "busy", "Another upload to this path is in progress. Try again when it finishes.")
 	case errors.As(err, &ie):
 		httpx.JSON(w, http.StatusConflict, map[string]any{"error": ie.Error(), "code": "upload_incomplete", "missingParts": ie.Missing})
+	case errors.Is(err, ErrLinkFull):
+		httpx.ErrorCode(w, http.StatusForbidden, "limit_reached", "This link has received all the files it accepts.")
+	case errors.As(err, &tooLarge):
+		httpx.ErrorCode(w, http.StatusRequestEntityTooLarge, "too_large", tooLarge.Error())
 	case errors.Is(err, ErrExpired):
 		httpx.ErrorCode(w, http.StatusGone, "expired", "This link has expired.")
 	case errors.Is(err, ErrNotFound):
