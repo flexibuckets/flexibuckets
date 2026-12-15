@@ -3,8 +3,21 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"log/slog"
+	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/flexibuckets/flexibuckets/server/internal/auth"
+	"github.com/flexibuckets/flexibuckets/server/internal/config"
+	"github.com/flexibuckets/flexibuckets/server/internal/crypto"
+	"github.com/flexibuckets/flexibuckets/server/internal/db"
+	"github.com/flexibuckets/flexibuckets/server/internal/server"
 )
 
 var version = "2.0.0-dev"
@@ -14,6 +27,77 @@ func main() {
 		fmt.Println(version)
 		return
 	}
-	fmt.Fprintln(os.Stderr, "flexibuckets v2 server is not implemented yet (Phase 1).")
-	os.Exit(1)
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	if err := run(log); err != nil {
+		log.Error("fatal", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run(log *slog.Logger) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	// Fail fast on a bad key rather than on the first bucket request.
+	if _, err := crypto.NewCipher(cfg.EncryptionKey); err != nil {
+		return err
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if err := db.Migrate(ctx, pool, log); err != nil {
+		return err
+	}
+
+	authSvc := auth.NewService(auth.NewPGStore(pool), auth.Options{SessionTTL: cfg.SessionTTL, Logger: log})
+	go authSvc.CleanupLoop(ctx, 10*time.Minute)
+
+	var secure *bool
+	switch cfg.CookieSecure {
+	case config.CookieSecureAlways:
+		t := true
+		secure = &t
+	case config.CookieSecureNever:
+		f := false
+		secure = &f
+	}
+	authHTTP := auth.NewHandler(authSvc, auth.HTTPOptions{
+		SecureCookie: secure,
+		TrustProxy:   cfg.TrustProxy,
+		PublicURL:    cfg.PublicURL,
+		SessionTTL:   cfg.SessionTTL,
+		Logger:       log,
+	})
+
+	srv := &http.Server{
+		Addr:              cfg.ListenAddr,
+		Handler:           server.New(server.Deps{Auth: authHTTP, Logger: log, Version: version}),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+	errCh := make(chan error, 1)
+	go func() {
+		log.Info("listening", "addr", cfg.ListenAddr, "mode", cfg.DeploymentMode, "version", version)
+		errCh <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errCh:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	case <-ctx.Done():
+		log.Info("shutting down")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		return srv.Shutdown(shutdownCtx)
+	}
+	return nil
 }

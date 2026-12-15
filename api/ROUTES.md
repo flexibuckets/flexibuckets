@@ -18,9 +18,9 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 | [ ] | DELETE | `/api/api-keys/[id]` | session |
 | [ ] | GET POST | `/api/api-keys` | session |
 | [ ] | GET | `/api/audit-logs` | session |
-| [ ] | GET POST | `/api/auth/[...nextauth]` | **none found** |
-| [ ] | POST | `/api/auth/register` | **none found** |
-| [ ] | POST | `/api/auth/signin` | **none found** |
+| [x] | GET POST | `/api/auth/[...nextauth]` | replaced by v2 sessions (Auth.js removed) |
+| [x] | POST | `/api/auth/register` → `/api/v2/auth/register` | public (first user is admin, then needs allowSignups) |
+| [x] | POST | `/api/auth/signin` → `/api/v2/auth/login` (+ `logout`, `me`, `setup`) | public, rate-limited |
 | [ ] | POST | `/api/backup/export` | session |
 | [ ] | POST | `/api/backup/import` | session |
 | [ ] | DELETE | `/api/buckets/[id]` | session |

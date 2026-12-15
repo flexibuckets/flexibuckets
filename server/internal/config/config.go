@@ -1,0 +1,99 @@
+// Package config reads server settings from the environment. Names match v1
+// where v1 had them (DATABASE_URL, ENCRYPTION_KEY, DEPLOYMENT_MODE).
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+)
+
+type CookieSecure int
+
+const (
+	CookieSecureAuto CookieSecure = iota // Secure when the request came over HTTPS
+	CookieSecureAlways
+	CookieSecureNever
+)
+
+type Config struct {
+	ListenAddr     string
+	DatabaseURL    string
+	EncryptionKey  string
+	DeploymentMode string // "local" or "server"
+	// PublicURL is the external origin, e.g. https://files.example.com. When
+	// set, it is also accepted as a request Origin for CSRF checks.
+	PublicURL string
+	// TrustProxy makes the server read the client IP from X-Forwarded-For.
+	// Only turn on behind a reverse proxy that sets it (Traefik in server mode).
+	TrustProxy   bool
+	CookieSecure CookieSecure
+	SessionTTL   time.Duration
+}
+
+func Load() (Config, error) {
+	c := Config{
+		ListenAddr:     env("LISTEN_ADDR", ":"+env("PORT", "3000")),
+		DatabaseURL:    os.Getenv("DATABASE_URL"),
+		EncryptionKey:  os.Getenv("ENCRYPTION_KEY"),
+		DeploymentMode: env("DEPLOYMENT_MODE", "server"),
+		PublicURL:      strings.TrimRight(os.Getenv("PUBLIC_URL"), "/"),
+		SessionTTL:     30 * 24 * time.Hour,
+	}
+	var errs []error
+	if c.DatabaseURL == "" {
+		errs = append(errs, errors.New("DATABASE_URL is required"))
+	}
+	if c.EncryptionKey == "" {
+		errs = append(errs, errors.New("ENCRYPTION_KEY is required (the same value v1 used, or existing S3 keys cannot be decrypted)"))
+	}
+	switch c.DeploymentMode {
+	case "local", "server":
+	default:
+		errs = append(errs, fmt.Errorf("DEPLOYMENT_MODE must be local or server, got %q", c.DeploymentMode))
+	}
+	c.TrustProxy = parseBool(env("TRUST_PROXY", boolDefault(c.DeploymentMode == "server")))
+	switch strings.ToLower(env("COOKIE_SECURE", "auto")) {
+	case "auto":
+		c.CookieSecure = CookieSecureAuto
+	case "true", "1", "yes":
+		c.CookieSecure = CookieSecureAlways
+	case "false", "0", "no":
+		c.CookieSecure = CookieSecureNever
+	default:
+		errs = append(errs, errors.New("COOKIE_SECURE must be auto, true or false"))
+	}
+	if v := os.Getenv("SESSION_TTL"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < time.Minute {
+			errs = append(errs, fmt.Errorf("SESSION_TTL must be a Go duration of at least 1m, got %q", v))
+		} else {
+			c.SessionTTL = d
+		}
+	}
+	return c, errors.Join(errs...)
+}
+
+func env(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+func parseBool(s string) bool {
+	switch strings.ToLower(s) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
+func boolDefault(b bool) string {
+	if b {
+		return "true"
+	}
+	return "false"
+}

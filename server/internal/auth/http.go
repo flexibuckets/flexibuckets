@@ -1,0 +1,340 @@
+package auth
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/flexibuckets/flexibuckets/server/internal/httpx"
+)
+
+const CookieName = "fb_session"
+
+// Method says how a request was authenticated.
+type Method string
+
+const (
+	MethodSession Method = "session"
+	MethodAPIKey  Method = "api_key"
+)
+
+type Principal struct {
+	User   User
+	Method Method
+}
+
+type ctxKey struct{}
+
+// FromContext returns the authenticated principal, if any.
+func FromContext(ctx context.Context) (Principal, bool) {
+	p, ok := ctx.Value(ctxKey{}).(Principal)
+	return p, ok
+}
+
+type HTTPOptions struct {
+	// SecureCookie: nil means decide per request (HTTPS or X-Forwarded-Proto).
+	SecureCookie *bool
+	TrustProxy   bool
+	// PublicURL, if set, is accepted as a request Origin in addition to Host.
+	PublicURL  string
+	SessionTTL time.Duration
+	Logger     *slog.Logger
+}
+
+type Handler struct {
+	svc  *Service
+	opts HTTPOptions
+	log  *slog.Logger
+}
+
+func NewHandler(svc *Service, o HTTPOptions) *Handler {
+	if o.Logger == nil {
+		o.Logger = slog.Default()
+	}
+	if o.SessionTTL == 0 {
+		o.SessionTTL = svc.ttl
+	}
+	return &Handler{svc: svc, opts: o, log: o.Logger}
+}
+
+// Routes registers the /api/v2/auth endpoints.
+func (h *Handler) Routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v2/auth/setup", h.setup)
+	mux.HandleFunc("POST /api/v2/auth/register", h.register)
+	mux.HandleFunc("POST /api/v2/auth/login", h.login)
+	mux.HandleFunc("POST /api/v2/auth/logout", h.logout)
+	mux.Handle("GET /api/v2/auth/me", h.RequireUser(http.HandlerFunc(h.me)))
+}
+
+func (h *Handler) setup(w http.ResponseWriter, r *http.Request) {
+	needs, allowed, err := h.svc.SetupState(r.Context())
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]bool{"needsSetup": needs, "signupsAllowed": allowed})
+}
+
+type credentials struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+	Name     string `json:"name"`
+}
+
+func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
+	if !h.originAllowed(r, false) {
+		httpx.Error(w, http.StatusForbidden, "Cross-site request refused")
+		return
+	}
+	var in credentials
+	if !decode(w, r, &in) {
+		return
+	}
+	meta := h.meta(r)
+	u, err := h.svc.Register(r.Context(), in.Email, in.Password, in.Name, meta)
+	var ve *ValidationError
+	switch {
+	case errors.As(err, &ve):
+		httpx.Error(w, http.StatusBadRequest, ve.Msg)
+		return
+	case errors.Is(err, ErrSignupsOff):
+		httpx.Error(w, http.StatusForbidden, "Signups are currently disabled")
+		return
+	case errors.Is(err, ErrEmailTaken):
+		httpx.Error(w, http.StatusConflict, "An account with this email already exists")
+		return
+	case err != nil:
+		h.serverError(w, err)
+		return
+	}
+	// Sign the new user in straight away.
+	u, token, err := h.svc.Login(r.Context(), u.Email, in.Password, meta)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	h.setCookie(w, r, token)
+	httpx.JSON(w, http.StatusCreated, map[string]any{"user": u})
+}
+
+func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
+	if !h.originAllowed(r, false) {
+		httpx.Error(w, http.StatusForbidden, "Cross-site request refused")
+		return
+	}
+	var in credentials
+	if !decode(w, r, &in) {
+		return
+	}
+	u, token, err := h.svc.Login(r.Context(), in.Email, in.Password, h.meta(r))
+	switch {
+	case errors.Is(err, ErrRateLimited):
+		w.Header().Set("Retry-After", "900")
+		httpx.Error(w, http.StatusTooManyRequests, "Too many sign-in attempts. Try again later.")
+		return
+	case errors.Is(err, ErrBadLogin):
+		httpx.Error(w, http.StatusUnauthorized, "Invalid email or password")
+		return
+	case err != nil:
+		h.serverError(w, err)
+		return
+	}
+	// Drop any session this browser already had.
+	if c, err := r.Cookie(CookieName); err == nil {
+		_ = h.svc.Logout(r.Context(), c.Value)
+	}
+	h.setCookie(w, r, token)
+	httpx.JSON(w, http.StatusOK, map[string]any{"user": u})
+}
+
+func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
+	c, err := r.Cookie(CookieName)
+	if err == nil {
+		if !h.originAllowed(r, true) {
+			httpx.Error(w, http.StatusForbidden, "Cross-site request refused")
+			return
+		}
+		if err := h.svc.Logout(r.Context(), c.Value); err != nil {
+			h.serverError(w, err)
+			return
+		}
+	}
+	h.clearCookie(w, r)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
+	p, _ := FromContext(r.Context())
+	httpx.JSON(w, http.StatusOK, map[string]any{"user": p.User, "authMethod": p.Method})
+}
+
+// Authenticate attaches the principal for a valid Bearer API key or session
+// cookie. Requests with neither pass through unauthenticated. A cookie-
+// authenticated unsafe request from another origin is refused (CSRF).
+func (h *Handler) Authenticate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		if authz := r.Header.Get("Authorization"); authz != "" {
+			scheme, key, ok := strings.Cut(authz, " ")
+			if !ok || !strings.EqualFold(scheme, "Bearer") {
+				httpx.Error(w, http.StatusUnauthorized, "Unsupported Authorization header")
+				return
+			}
+			u, err := h.svc.UserForAPIKey(ctx, strings.TrimSpace(key))
+			if errors.Is(err, ErrNotFound) {
+				httpx.Error(w, http.StatusUnauthorized, "Invalid API key")
+				return
+			} else if err != nil {
+				h.serverError(w, err)
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, ctxKey{}, Principal{User: u, Method: MethodAPIKey})))
+			return
+		}
+		if c, err := r.Cookie(CookieName); err == nil && c.Value != "" {
+			u, err := h.svc.UserForSession(ctx, c.Value)
+			switch {
+			case errors.Is(err, ErrNotFound):
+				h.clearCookie(w, r)
+			case err != nil:
+				h.serverError(w, err)
+				return
+			default:
+				if !h.originAllowed(r, true) {
+					httpx.Error(w, http.StatusForbidden, "Cross-site request refused")
+					return
+				}
+				r = r.WithContext(context.WithValue(ctx, ctxKey{}, Principal{User: u, Method: MethodSession}))
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// RequireUser answers 401 unless Authenticate found a principal.
+func (h *Handler) RequireUser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := FromContext(r.Context()); !ok {
+			httpx.Error(w, http.StatusUnauthorized, "Sign in required")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// RequireAdmin answers 401/403 unless the principal is an instance admin.
+func (h *Handler) RequireAdmin(next http.Handler) http.Handler {
+	return h.RequireUser(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p, _ := FromContext(r.Context()); !p.User.IsAdmin {
+			httpx.Error(w, http.StatusForbidden, "Admin access required")
+			return
+		}
+		next.ServeHTTP(w, r)
+	}))
+}
+
+func isSafeMethod(m string) bool {
+	return m == http.MethodGet || m == http.MethodHead || m == http.MethodOptions
+}
+
+// originAllowed is the CSRF check for cookie-based requests. Safe methods
+// always pass. Otherwise Origin (or Referer) must match the request host or
+// PublicURL. With strict set, a request with neither header is refused;
+// login and register pass it, since with no cookie there is nothing to forge.
+func (h *Handler) originAllowed(r *http.Request, strict bool) bool {
+	if isSafeMethod(r.Method) {
+		return true
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" || origin == "null" {
+		if ref := r.Header.Get("Referer"); ref != "" {
+			if u, err := url.Parse(ref); err == nil {
+				origin = u.Scheme + "://" + u.Host
+			}
+		}
+	}
+	if origin == "" || origin == "null" {
+		return !strict
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	if strings.EqualFold(u.Host, r.Host) {
+		return true
+	}
+	return h.opts.PublicURL != "" && strings.EqualFold(strings.TrimRight(origin, "/"), h.opts.PublicURL)
+}
+
+func (h *Handler) secure(r *http.Request) bool {
+	if h.opts.SecureCookie != nil {
+		return *h.opts.SecureCookie
+	}
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+func (h *Handler) setCookie(w http.ResponseWriter, r *http.Request, token string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     CookieName,
+		Value:    token,
+		Path:     "/",
+		MaxAge:   int(h.opts.SessionTTL / time.Second),
+		HttpOnly: true,
+		Secure:   h.secure(r),
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func (h *Handler) clearCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name: CookieName, Value: "", Path: "/", MaxAge: -1,
+		HttpOnly: true, Secure: h.secure(r), SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func (h *Handler) meta(r *http.Request) ClientMeta {
+	return ClientMeta{IP: ClientIP(r, h.opts.TrustProxy), UserAgent: r.UserAgent()}
+}
+
+// ClientIP returns the caller's IP. With trustProxy it uses the last
+// X-Forwarded-For hop, which the proxy appended and the client can't forge.
+func ClientIP(r *http.Request, trustProxy bool) string {
+	if trustProxy {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			if ip := strings.TrimSpace(parts[len(parts)-1]); net.ParseIP(ip) != nil {
+				return ip
+			}
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(strings.ToLower(ct), "application/json") {
+		httpx.Error(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		return false
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "Invalid JSON body")
+		return false
+	}
+	return true
+}
+
+func (h *Handler) serverError(w http.ResponseWriter, err error) {
+	h.log.Error("auth request failed", "err", err)
+	httpx.Error(w, http.StatusInternalServerError, "Something went wrong")
+}
