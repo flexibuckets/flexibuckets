@@ -21,6 +21,7 @@ import (
 	"github.com/flexibuckets/flexibuckets/server/internal/db"
 	"github.com/flexibuckets/flexibuckets/server/internal/files"
 	"github.com/flexibuckets/flexibuckets/server/internal/server"
+	"github.com/flexibuckets/flexibuckets/server/internal/teams"
 )
 
 var version = "2.0.0-dev"
@@ -91,10 +92,12 @@ func run(log *slog.Logger) error {
 	fileSvc := files.NewService(files.NewPGStore(pool), bucketSvc, files.Options{Audit: auditLog, Logger: log, PublicURL: cfg.PublicURL, TrashRetention: trashRetention(cfg.TrashRetention)})
 	go fileSvc.SweepLoop(ctx, 15*time.Minute)
 	fileHTTP := files.NewHandler(fileSvc, files.HTTPOptions{Logger: log, TrustProxy: cfg.TrustProxy})
+	teamHTTP := teams.NewHandler(teams.NewService(pool, teams.Options{Audit: auditLog, Logger: log}),
+		teams.HTTPOptions{Logger: log, TrustProxy: cfg.TrustProxy})
 
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           server.New(server.Deps{Auth: authHTTP, Buckets: bucketHTTP, Files: fileHTTP, Logger: log, Version: version}),
+		Handler:           server.New(server.Deps{Auth: authHTTP, Buckets: bucketHTTP, Files: fileHTTP, Teams: teamHTTP, Logger: log, Version: version}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}

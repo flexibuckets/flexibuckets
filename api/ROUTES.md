@@ -11,6 +11,8 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 > - `DELETE /api/buckets/[id]` checks the session but not ownership, so any signed-in user can delete any bucket by id. Audit every `[id]` route for this.
 >
 > - `POST /api/download-shared-items` takes any `subFolderId`/`selectedItems` without checking they are inside the shared folder, so any folder link can download any folder (v2 checks every id against the shared tree).
+> - `POST /api/teams/[teamId]/buckets` lets any team admin attach any bucket by id, including other people's (v2: only the bucket's owner can share it).
+> - `DELETE /api/teams/[teamId]` fails, because `TeamMember` rows don't cascade (v2 removes them first).
 > - Share tokens are 6 characters from `Math.random()` (v2: 22 random characters; old tokens keep working, and unknown-token lookups are rate-limited per IP).
 >
 > These will not be patched in v1, because v2 replaces it. v2 handlers must require a session (admin for settings) and check ownership or team permission on every id they touch.
@@ -56,12 +58,12 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 | [x] | POST | `/api/share-folder` → `PUT /api/v2/folders/{id}/share` | read-write |
 | [x] | GET | `/api/shared-folder-structure/[sharedFolderId]` → `GET /api/v2/public/shares/{token}/items?folderId=` (paged, one level) | token |
 | [x] | GET | `/api/shared/preview/[shortUrl]` → `GET /api/v2/public/shares/{token}/download?inline=1` | token |
-| [ ] | GET | `/api/teams/[teamId]/access` | session |
-| [ ] | DELETE GET POST | `/api/teams/[teamId]/buckets` | session |
-| [ ] | DELETE PUT | `/api/teams/[teamId]/members/[userId]` | session |
-| [ ] | POST | `/api/teams/[teamId]/members` | session |
-| [ ] | DELETE PUT | `/api/teams/[teamId]` | session |
-| [ ] | GET POST | `/api/teams` | session |
+| [x] | GET | `/api/teams/[teamId]/access` → `GET /api/v2/teams/{id}` (`myRole`; non-members get 404) | member |
+| [x] | DELETE GET POST | `/api/teams/[teamId]/buckets` → `PUT`/`DELETE /api/v2/teams/{id}/buckets/{bucketId}`; list in `GET /api/v2/teams/{id}` | share: the bucket's owner, who manages the team; remove: bucket owner or team admin |
+| [x] | DELETE PUT | `/api/teams/[teamId]/members/[userId]` → `PATCH`/`DELETE /api/v2/teams/{id}/members/{userId}`, `POST /api/v2/teams/{id}/leave` | admin (only the owner demotes or removes admins; `OWNER` hands the team over) |
+| [x] | POST | `/api/teams/[teamId]/members` → `POST /api/v2/teams/{id}/members` (`email`, `role`) | admin |
+| [x] | DELETE PUT | `/api/teams/[teamId]` → `PATCH`/`DELETE /api/v2/teams/{id}` | edit: admin; delete: owner |
+| [x] | GET POST | `/api/teams` → `GET`/`POST /api/v2/teams` | signed in |
 | [x] | POST | `/api/update-folder-size` → not needed: sizes are kept by the server in the same transaction | — |
 | [ ] | GET | `/api/update-status` | session |
 | [x] | POST | `/api/upload-file/get-presigned-url` → `POST /api/v2/buckets/{id}/uploads` | read-write; keys never reach the browser |
@@ -110,4 +112,8 @@ v1 did much of its work in Next.js server actions (`src/lib/s3.ts`, `src/lib/dbo
 | `shareFile`, `shareFolder` | `PUT /api/v2/{files,folders}/{id}/share` (`expiresAt`, or `null` for never) |
 | `getSharedFiles` | `GET /api/v2/shares` |
 | `getSharedFileInfo`, `getSharedFolderInfo` | `GET /api/v2/public/shares/{token}` |
+| join a team by invite code (`joinTeamByInviteCode`, `handleTeamJoinRequest`) | `GET /api/v2/invites/{code}`, `POST /api/v2/invites/{code}/join`; admins `POST /api/v2/teams/{id}/requests/{requestId}/{accept,decline}` |
+| `generateTeamInviteLink` | `POST /api/v2/teams/{id}/invite-code` (new code), `DELETE` (turn joining by code off) |
+| `removeTeamMemberFiles` | not ported: removing someone keeps their uploads in the team's buckets |
+| team member limits (`maxMembers`, `teamMaxMembers`) | not enforced: a self-hosted instance has no plan limits |
 | share pages `/shared/[shorturl]`, `/shared/folder/[shorturl]` | web UI page `/s/{token}` (Phase 2); the old page paths must redirect there |

@@ -128,7 +128,9 @@ func (s *Service) view(r Row, a Access) View {
 	}
 	if r.Team != nil {
 		v.Team = &TeamRef{ID: r.Team.TeamID, Name: r.Team.TeamName}
-		if r.Team.DisplayName != "" {
+		// The team sees the name it was shared under; the owner keeps
+		// seeing the bucket's own name.
+		if r.Team.DisplayName != "" && a.Role != "owner" {
 			v.Name = r.Team.DisplayName
 		}
 	}
