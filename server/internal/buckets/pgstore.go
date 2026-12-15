@@ -140,7 +140,7 @@ func (s *pgStore) Delete(ctx context.Context, id string) error {
 func (s *pgStore) Counts(ctx context.Context, id string) (Counts, error) {
 	var c Counts
 	err := s.pool.QueryRow(ctx, `SELECT
-		(SELECT count(*) FROM "File" WHERE "s3CredentialId" = $1),
-		(SELECT count(*) FROM "Folder" WHERE "s3CredentialId" = $1)`, id).Scan(&c.Files, &c.Folders)
+		(SELECT count(*) FROM "File" WHERE "s3CredentialId" = $1 AND "trashedAt" IS NULL),
+		(SELECT count(*) FROM "Folder" WHERE "s3CredentialId" = $1 AND "trashedAt" IS NULL)`, id).Scan(&c.Files, &c.Folders)
 	return c, err
 }

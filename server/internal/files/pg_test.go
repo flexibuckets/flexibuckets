@@ -551,13 +551,13 @@ func TestRenameMoveListAndAccess(t *testing.T) {
 	if bf.UploadedBy != "Bob" {
 		t.Fatalf("uploadedBy = %q", bf.UploadedBy)
 	}
-	if err := e.svc.DeleteFile(e.ctx, bob, f.ID); !errors.Is(err, files.ErrForbidden) {
+	if _, err := e.svc.DeleteFile(e.ctx, bob, f.ID, false); !errors.Is(err, files.ErrForbidden) {
 		t.Fatalf("bob deleting alice's file: %v", err)
 	}
-	if _, err := e.svc.DeleteFolder(e.ctx, bob, docs.ID); !errors.Is(err, files.ErrForbidden) {
+	if _, err := e.svc.DeleteFolder(e.ctx, bob, docs.ID, false); !errors.Is(err, files.ErrForbidden) {
 		t.Fatalf("bob deleting a folder: %v", err)
 	}
-	if err := e.svc.DeleteFile(e.ctx, bob, bf.ID); err != nil || e.s3.has(bf.Key) {
+	if res, err := e.svc.DeleteFile(e.ctx, bob, bf.ID, false); err != nil || !res.Trashed || !e.s3.has(bf.Key) {
 		t.Fatalf("bob deleting own file: %v", err)
 	}
 	// Replacing someone else's file counts as deleting it.
@@ -570,7 +570,7 @@ func TestRenameMoveListAndAccess(t *testing.T) {
 		func() error { _, err := e.svc.GetFolder(e.ctx, "carol", docs.ID); return err }(),
 		func() error { _, err := e.svc.List(e.ctx, "carol", e.bucket, nil, "", 0); return err }(),
 		func() error { _, err := e.svc.DownloadURL(e.ctx, carol, f.ID, false); return err }(),
-		e.svc.DeleteFile(e.ctx, carol, f.ID),
+		func() error { _, err := e.svc.DeleteFile(e.ctx, carol, f.ID, false); return err }(),
 	} {
 		if !errors.Is(err, files.ErrNotFound) {
 			t.Fatalf("stranger: %v", err)
@@ -587,9 +587,9 @@ func TestRenameMoveListAndAccess(t *testing.T) {
 		t.Fatalf("read-only create: %v", err)
 	}
 
-	// Delete: object gone, sizes back down.
+	// Delete for good: object gone, sizes back down.
 	before := e.userTotal("alice")
-	if err := e.svc.DeleteFile(e.ctx, alice, f.ID); err != nil || e.s3.has(f.Key) {
+	if _, err := e.svc.DeleteFile(e.ctx, alice, f.ID, true); err != nil || e.s3.has(f.Key) {
 		t.Fatalf("delete: %v", err)
 	}
 	if after := e.userTotal("alice"); before == after {
@@ -634,21 +634,22 @@ func TestDeleteFolderZipAndImport(t *testing.T) {
 		t.Fatalf("zip %s = %v", zipName, got)
 	}
 
-	// Delete the folder while one object can't be deleted: that file and
-	// the folders above it stay; everything else goes.
+	// Delete the folder for good while one object can't be deleted: the
+	// rest goes, and the folder waits in the trash with that file.
 	e.s3.failRemove = "locked"
-	res, err := e.svc.DeleteFolder(e.ctx, alice, top.ID)
-	if err != nil || res.DeletedFiles != 2 || res.DeletedFolders != 1 || len(res.Failed) != 1 || res.Failed[0].Path != "stuck/locked.jpg" {
+	res, err := e.svc.DeleteFolder(e.ctx, alice, top.ID, true)
+	if err != nil || res.DeletedFiles != 2 || res.DeletedFolders != 0 || len(res.Failed) != 1 ||
+		res.Failed[0].Path != "Trip/stuck/locked.jpg" || !res.Trashed {
 		t.Fatalf("delete = %+v, %v", res, err)
 	}
-	if _, err := e.svc.GetFolder(e.ctx, "alice", day.ID); !errors.Is(err, files.ErrNotFound) {
-		t.Fatalf("empty subfolder should be gone: %v", err)
+	if _, err := e.svc.GetFolder(e.ctx, "alice", top.ID); !errors.Is(err, files.ErrNotFound) {
+		t.Fatalf("folder should be out of sight: %v", err)
 	}
-	if e.folderSize(top.ID) != 2 || e.folderSize(stuck.ID) != 2 || e.s3.has("Trip/plan.txt") || !e.s3.has("Trip/stuck/locked.jpg") {
-		t.Fatalf("after partial delete: top %d stuck %d", e.folderSize(top.ID), e.folderSize(stuck.ID))
+	if e.s3.has("Trip/plan.txt") || !e.s3.has("Trip/stuck/locked.jpg") {
+		t.Fatal("objects after partial delete")
 	}
 	e.s3.failRemove = ""
-	if res, err := e.svc.DeleteFolder(e.ctx, alice, top.ID); err != nil || res.DeletedFiles != 1 || res.DeletedFolders != 2 {
+	if res, err := e.svc.PurgeItem(e.ctx, alice, files.KindFolder, top.ID); err != nil || res.DeletedFiles != 1 || res.DeletedFolders != 3 {
 		t.Fatalf("second delete = %+v, %v", res, err)
 	}
 	if e.userTotal("alice") != "1" {
@@ -764,8 +765,12 @@ func TestV1API(t *testing.T) {
 	if code, dl := do("GET", "/api/v1/files/"+fileID+"/download", nil); code != 200 || dl["fileName"] != "renamed.txt" || !strings.HasPrefix(dl["downloadUrl"].(string), "fake://get/Docs/r.txt") {
 		t.Fatalf("download = %d %v", code, dl)
 	}
-	if code, _ := do("DELETE", "/api/v1/files/"+fileID, nil); code != 200 || e.s3.has("Docs/r.txt") {
+	// v1 deletes go to the trash.
+	if code, _ := do("DELETE", "/api/v1/files/"+fileID, nil); code != 200 || !e.s3.has("Docs/r.txt") {
 		t.Fatalf("delete = %d", code)
+	}
+	if code, _ := do("GET", "/api/v1/files/"+fileID+"/download", nil); code != 404 {
+		t.Fatalf("trashed file download = %d", code)
 	}
 	if code, _ := do("GET", "/api/v1/files/nope/download", nil); code != 404 {
 		t.Fatalf("missing file = %d", code)

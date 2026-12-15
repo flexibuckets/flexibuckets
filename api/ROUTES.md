@@ -31,7 +31,7 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 | [x] | POST | `/api/buckets/cors` → `POST /api/v2/buckets/{id}/cors` | owner only |
 | [x] | GET POST | `/api/buckets/import-objects` → `POST /api/v2/buckets/{id}/import` | full access; skips known keys, so it can be re-run |
 | [ ] | GET | `/api/check-updates` | session |
-| [x] | POST | `/api/delete-file` → `DELETE /api/v2/files/{id}` | full access, or read-write on your own upload |
+| [x] | POST | `/api/delete-file` → `DELETE /api/v2/files/{id}` (to the trash; `?permanent=1` for good) | full access, or read-write on your own upload |
 | [x] | POST | `/api/delete-shared-file` → `DELETE /api/v2/{files,folders}/{id}/share` | the link's maker, or full access |
 | [ ] | GET | `/api/dns/check` | **none found** |
 | [x] | GET | `/api/download-folder/[folderId]` → `GET /api/v2/folders/{id}/zip` | read access; streamed, not built in memory |
@@ -100,9 +100,10 @@ v1 did much of its work in Next.js server actions (`src/lib/s3.ts`, `src/lib/dbo
 | (search box) | `GET /api/v2/buckets/{id}/search?q=` (whole bucket) |
 | `createFolder` | `POST /api/v2/buckets/{id}/folders` (`name`, or `path` to create `a/b/c` as needed) |
 | `updateFolderName`, (new) move folder | `PATCH /api/v2/folders/{id}` (`name`, `parentId`) |
-| `deleteFolder` | `DELETE /api/v2/folders/{id}` (207 lists files whose objects could not be deleted) |
+| `deleteFolder` | `DELETE /api/v2/folders/{id}`: moves it to the trash; `?permanent=1` deletes for good (207 lists files whose objects could not be deleted; they stay in the trash) |
 | `renameFile`, `moveFile` | `PATCH /api/v2/files/{id}` (`name`, `folderId`); the object key stays the same |
-| `deleteFile`, `deleteTeamFile` | `DELETE /api/v2/files/{id}` |
+| `deleteFile`, `deleteTeamFile` | `DELETE /api/v2/files/{id}` (trash, or `?permanent=1`) |
+| (new) trash | `GET /api/v2/buckets/{id}/trash` (yours, or everything with full access), `POST /api/v2/trash/{files,folders}/{id}/restore`, `DELETE /api/v2/trash/{files,folders}/{id}`, `DELETE /api/v2/buckets/{id}/trash` (empty, full access). Items are purged after `TRASH_RETENTION` (default 30d; `0` turns the trash off). v1 `DELETE /api/v1/files/{id}` and `/api/v1/folders/{id}` also go to the trash. |
 | `createManyFiles`, `uploadFile`, `handleTeamFileUpload` | `POST /api/v2/buckets/{id}/uploads` → PUT to S3 → `POST /api/v2/uploads/{id}/complete` |
 | (new) resumable large uploads | `GET /api/v2/uploads/{id}` (parts already uploaded), `POST /api/v2/uploads/{id}/sign`, `DELETE /api/v2/uploads/{id}` |
 | `importExistingBucketObjects` | `POST /api/v2/buckets/{id}/import` |

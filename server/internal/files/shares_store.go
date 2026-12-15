@@ -125,17 +125,19 @@ func (s *pgStore) DeleteShare(ctx context.Context, kind, itemID string) error {
 // whole page URL ("https://host/shared/folder/<token>") instead of the
 // token, so folder links also match on that suffix.
 func (s *pgStore) ShareByToken(ctx context.Context, token string) (ShareRow, error) {
-	r, err := scanShare(s.pool.QueryRow(ctx, fileShareSelect+` WHERE s."downloadUrl" = $1`, token))
+	// Links to items in the trash stop working, and work again on restore.
+	r, err := scanShare(s.pool.QueryRow(ctx, fileShareSelect+` WHERE s."downloadUrl" = $1 AND f."trashedAt" IS NULL`, token))
 	if !errors.Is(err, ErrNotFound) {
 		return r, err
 	}
 	esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(token)
-	return scanShare(s.pool.QueryRow(ctx, folderShareSelect+` WHERE s."downloadUrl" = $1 OR s."downloadUrl" LIKE $2 ESCAPE '\'
-		ORDER BY s."createdAt" LIMIT 1`, token, "%/shared/folder/"+esc))
+	return scanShare(s.pool.QueryRow(ctx, folderShareSelect+` WHERE (s."downloadUrl" = $1 OR s."downloadUrl" LIKE $2 ESCAPE '\')
+		AND d."trashedAt" IS NULL ORDER BY s."createdAt" LIMIT 1`, token, "%/shared/folder/"+esc))
 }
 
 func (s *pgStore) ListShares(ctx context.Context, sharedByID string) ([]ShareRow, error) {
-	rows, err := s.pool.Query(ctx, `(`+fileShareSelect+` WHERE s."sharedById" = $1) UNION ALL (`+folderShareSelect+` WHERE s."sharedById" = $1)
+	rows, err := s.pool.Query(ctx, `(`+fileShareSelect+` WHERE s."sharedById" = $1 AND f."trashedAt" IS NULL)
+		UNION ALL (`+folderShareSelect+` WHERE s."sharedById" = $1 AND d."trashedAt" IS NULL)
 		ORDER BY 14 DESC`, sharedByID)
 	return collect(rows, err, scanShare)
 }

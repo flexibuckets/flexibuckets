@@ -112,6 +112,10 @@ type Options struct {
 
 	// PublicURL is where the web UI is served, for building share links.
 	PublicURL string
+	// TrashRetention is how long deleted items wait in the trash before
+	// their objects are deleted. 0 means 30 days; negative turns the trash
+	// off, so deletes are final.
+	TrashRetention time.Duration
 }
 
 type Service struct {
@@ -151,6 +155,9 @@ func NewService(store Store, b Buckets, o Options) *Service {
 	}
 	if o.MultipartTTL == 0 {
 		o.MultipartTTL = 7 * 24 * time.Hour
+	}
+	if o.TrashRetention == 0 {
+		o.TrashRetention = 30 * 24 * time.Hour
 	}
 	if o.ImportLimit == 0 {
 		o.ImportLimit = 100_000
@@ -582,25 +589,6 @@ func canDelete(v buckets.View, userID, ownerID string) bool {
 	return v.Access.Permission == buckets.FullAccess || (v.Access.Permission == buckets.ReadWrite && userID == ownerID)
 }
 
-// DeleteFile deletes the object from the bucket, then the record.
-func (s *Service) DeleteFile(ctx context.Context, act Actor, id string) error {
-	f, c, v, err := s.file(ctx, act.UserID, id, buckets.ReadWrite)
-	if err != nil {
-		return err
-	}
-	if !canDelete(v, act.UserID, f.UserID) {
-		return ErrForbidden
-	}
-	if failed := s.s3.Remove(ctx, c, []string{f.Key}); len(failed) > 0 {
-		return failed[f.Key]
-	}
-	if _, err := s.store.DeleteFile(ctx, id); err != nil {
-		return err
-	}
-	s.audit.Log(ctx, s.entry(act, v, "FILE_DELETE", "file", id, f.Name, map[string]any{"size": f.Size, "key": f.Key}))
-	return nil
-}
-
 // ---- folders ----
 
 func (s *Service) CreateFolder(ctx context.Context, act Actor, bucketID string, parentID *string, name string) (Folder, error) {
@@ -684,52 +672,6 @@ func (s *Service) UpdateFolder(ctx context.Context, act Actor, id string, p Fold
 		s.audit.Log(ctx, s.entry(act, v, "FOLDER_MOVE", "folder", id, after.Name, map[string]any{"from": before.ParentID, "to": after.ParentID}))
 	}
 	return after, nil
-}
-
-type DeleteResult struct {
-	DeletedFiles   int          `json:"deletedFiles"`
-	DeletedFolders int          `json:"deletedFolders"`
-	Failed         []FailedFile `json:"failed"`
-}
-
-type FailedFile struct {
-	ID    string `json:"id"`
-	Path  string `json:"path"`
-	Error string `json:"error"`
-}
-
-// DeleteFolder deletes every object under the folder, then the records.
-// Files whose object could not be deleted are kept, with their folders, so
-// nothing in the bucket loses its record.
-func (s *Service) DeleteFolder(ctx context.Context, act Actor, id string) (DeleteResult, error) {
-	f, c, v, err := s.folder(ctx, act.UserID, id, buckets.FullAccess)
-	if err != nil {
-		return DeleteResult{}, err
-	}
-	tree, err := s.store.TreeFiles(ctx, id)
-	if err != nil {
-		return DeleteResult{}, err
-	}
-	keys := make([]string, len(tree))
-	for i, t := range tree {
-		keys[i] = t.Key
-	}
-	failed := s.s3.Remove(ctx, c, keys)
-	res := DeleteResult{Failed: []FailedFile{}}
-	var gone []string
-	for _, t := range tree {
-		if e, ok := failed[t.Key]; ok {
-			res.Failed = append(res.Failed, FailedFile{ID: t.ID, Path: t.Path, Error: e.Error()})
-			continue
-		}
-		gone = append(gone, t.ID)
-	}
-	if res.DeletedFiles, res.DeletedFolders, err = s.store.DeleteTree(ctx, id, gone); err != nil {
-		return DeleteResult{}, err
-	}
-	s.audit.Log(ctx, s.entry(act, v, "FOLDER_DELETE", "folder", id, f.Name, map[string]any{
-		"files": res.DeletedFiles, "folders": res.DeletedFolders, "failed": len(res.Failed)}))
-	return res, nil
 }
 
 // ---- import ----
@@ -1079,7 +1021,7 @@ func (s *Service) Sweep(ctx context.Context) (int, error) {
 	return len(list), nil
 }
 
-// SweepLoop runs Sweep every interval until ctx ends.
+// SweepLoop runs Sweep and PurgeExpired every interval until ctx ends.
 func (s *Service) SweepLoop(ctx context.Context, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
@@ -1092,6 +1034,11 @@ func (s *Service) SweepLoop(ctx context.Context, every time.Duration) {
 				s.log.Error("sweep uploads", "err", err)
 			} else if n > 0 {
 				s.log.Info("swept expired uploads", "count", n)
+			}
+			if n, err := s.PurgeExpired(ctx); err != nil {
+				s.log.Error("purge trash", "err", err)
+			} else if n > 0 {
+				s.log.Info("purged trash", "items", n)
 			}
 		}
 	}

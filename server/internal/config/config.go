@@ -34,6 +34,9 @@ type Config struct {
 	SessionTTL   time.Duration
 	// MaxBucketsPerUser caps how many buckets one user can connect (v1: 20).
 	MaxBucketsPerUser int
+	// TrashRetention is how long deleted items stay in the trash before
+	// their objects are deleted. 0 turns the trash off: deletes are final.
+	TrashRetention time.Duration
 }
 
 func Load() (Config, error) {
@@ -85,7 +88,31 @@ func Load() (Config, error) {
 			c.MaxBucketsPerUser = n
 		}
 	}
+	c.TrashRetention = 30 * 24 * time.Hour
+	if v := os.Getenv("TRASH_RETENTION"); v != "" {
+		d, err := parseDays(v)
+		if err != nil || (d != 0 && d < time.Hour) {
+			errs = append(errs, fmt.Errorf("TRASH_RETENTION must be a number of days (30d), a Go duration of at least 1h, or 0 to turn the trash off, got %q", v))
+		} else {
+			c.TrashRetention = d
+		}
+	}
 	return c, errors.Join(errs...)
+}
+
+// parseDays reads "30d", "0" or a Go duration such as "36h".
+func parseDays(v string) (time.Duration, error) {
+	if v == "0" || strings.EqualFold(v, "off") {
+		return 0, nil
+	}
+	if n, ok := strings.CutSuffix(v, "d"); ok {
+		d, err := strconv.Atoi(n)
+		if err != nil || d < 0 {
+			return 0, fmt.Errorf("bad days %q", v)
+		}
+		return time.Duration(d) * 24 * time.Hour, nil
+	}
+	return time.ParseDuration(v)
 }
 
 func env(key, def string) string {

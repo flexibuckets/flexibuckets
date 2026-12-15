@@ -83,8 +83,8 @@ Bytes: clients ⇄ S3 directly via presigned (multipart) URLs; server only signs
 
 ## Drive/OneDrive/Nextcloud parity: gaps to schedule
 
-Measured against the product goal, these are expected by people leaving those services and are not in the plan yet. Proposals, not decisions:
-- **Trash with restore** (items kept for N days, then their objects deleted). v1 and v2 delete objects at once today.
+Measured against the product goal, these are expected by people leaving those services. Proposals, not decisions, except where marked done:
+- **Trash with restore**: done in the Go server (Dec 2026). Deletes go to a per-bucket trash; items are purged after `TRASH_RETENTION` (30 days by default) or by hand. Trashed bytes still count toward storage, since they are still in the bucket. Going back to v1 after using it would show trashed items again.
 - **Password-protected links** and per-link download toggle (Nextcloud has both).
 - **Sharing with specific people** in the instance, not only teams and public links.
 - **Previews and thumbnails** for images, PDFs and video, generated without pulling every file through the server.

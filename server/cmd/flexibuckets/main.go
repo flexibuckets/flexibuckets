@@ -88,7 +88,7 @@ func run(log *slog.Logger) error {
 	})
 	bucketHTTP := buckets.NewHandler(bucketSvc, buckets.HTTPOptions{Logger: log, TrustProxy: cfg.TrustProxy, PublicURL: cfg.PublicURL})
 
-	fileSvc := files.NewService(files.NewPGStore(pool), bucketSvc, files.Options{Audit: auditLog, Logger: log, PublicURL: cfg.PublicURL})
+	fileSvc := files.NewService(files.NewPGStore(pool), bucketSvc, files.Options{Audit: auditLog, Logger: log, PublicURL: cfg.PublicURL, TrashRetention: trashRetention(cfg.TrashRetention)})
 	go fileSvc.SweepLoop(ctx, 15*time.Minute)
 	fileHTTP := files.NewHandler(fileSvc, files.HTTPOptions{Logger: log, TrustProxy: cfg.TrustProxy})
 
@@ -116,4 +116,13 @@ func run(log *slog.Logger) error {
 		return srv.Shutdown(shutdownCtx)
 	}
 	return nil
+}
+
+// trashRetention maps TRASH_RETENTION=0 ("off") to the files package's
+// negative value, since its zero means the default.
+func trashRetention(d time.Duration) time.Duration {
+	if d == 0 {
+		return -1
+	}
+	return d
 }

@@ -230,7 +230,8 @@ func (h *Handler) v1RenameFile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) v1DeleteFile(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteFile(r.Context(), h.actor(r), r.PathValue("id")); err != nil {
+	// v1 deleted at once; v2 moves it to the trash (unless the trash is off).
+	if _, err := h.svc.DeleteFile(r.Context(), h.actor(r), r.PathValue("id"), false); err != nil {
 		h.v1NotFound(w, err, "File")
 		return
 	}
@@ -303,7 +304,7 @@ func (h *Handler) v1RenameFolder(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) v1DeleteFolder(w http.ResponseWriter, r *http.Request) {
-	res, err := h.svc.DeleteFolder(r.Context(), h.actor(r), r.PathValue("id"))
+	res, err := h.svc.DeleteFolder(r.Context(), h.actor(r), r.PathValue("id"), false)
 	if err != nil {
 		h.v1NotFound(w, err, "Folder")
 		return

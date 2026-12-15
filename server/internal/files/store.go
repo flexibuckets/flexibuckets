@@ -150,12 +150,18 @@ type Store interface {
 	UpdateFolder(ctx context.Context, id string, name *string, newParent **string) (Folder, error)
 	// TreeFiles lists every file under the folder (any depth).
 	TreeFiles(ctx context.Context, folderID string) ([]TreeFile, error)
-	// DeleteTree removes the given files, then every folder under (and
-	// including) folderID that holds no remaining files.
-	DeleteTree(ctx context.Context, folderID string, fileIDs []string) (files, folders int, err error)
 
 	UpdateFile(ctx context.Context, id string, name *string, newFolder **string) (File, error)
-	DeleteFile(ctx context.Context, id string) (File, error)
+
+	// Trash (see trash_store.go). Live reads never return trashed items.
+	Trash(ctx context.Context, kind, id, byID string) (TrashRow, error)
+	GetTrashed(ctx context.Context, kind, id string) (TrashRow, error)
+	ListTrash(ctx context.Context, bucketID string, byID *string, p TrashPage) ([]TrashRow, error)
+	Restore(ctx context.Context, kind, id string) (TrashRow, error)
+	TrashedFiles(ctx context.Context, rootID string) ([]TreeFile, error)
+	Purge(ctx context.Context, bucketID, rootID string, fileIDs []string, folders bool) (nFiles, nFolders int, err error)
+	ExpiredTrash(ctx context.Context, olderThan time.Duration, limit int) ([]TrashRow, error)
+	BucketOwner(ctx context.Context, bucketID string) (string, error)
 
 	// ReserveUpload picks the final name and key under the conflict rule and
 	// records the session. s.Key and s.Name are filled in.

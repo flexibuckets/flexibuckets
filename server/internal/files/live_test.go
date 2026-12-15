@@ -201,8 +201,8 @@ func TestLiveUploadsAgainstRealS3(t *testing.T) {
 		t.Fatalf("import = %+v, %v", rep, err)
 	}
 
-	// Deleting the folder deletes its objects.
-	res, err := svc.DeleteFolder(ctx, alice, *folder.ParentID)
+	// Deleting the folder for good deletes its objects.
+	res, err := svc.DeleteFolder(ctx, alice, *folder.ParentID, true)
 	if err != nil || res.DeletedFiles != 2 || len(res.Failed) != 0 {
 		t.Fatalf("delete = %+v, %v", res, err)
 	}

@@ -59,6 +59,7 @@ func (h *Handler) Routes(mux *http.ServeMux, require func(http.Handler) http.Han
 	r("GET /api/v2/folders/{id}/zip", h.zip)
 
 	h.shareRoutes(mux, r)
+	h.trashRoutes(r)
 	h.v1Routes(r)
 }
 
@@ -215,12 +216,14 @@ func (h *Handler) updateFile(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{"file": f})
 }
 
+// deleteFile moves the file to the trash; ?permanent=1 deletes it for good.
 func (h *Handler) deleteFile(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeleteFile(r.Context(), h.actor(r), r.PathValue("id")); err != nil {
+	res, err := h.svc.DeleteFile(r.Context(), h.actor(r), r.PathValue("id"), r.URL.Query().Get("permanent") == "1")
+	if err != nil {
 		h.fail(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.JSON(w, http.StatusOK, res)
 }
 
 // download returns a presigned URL, or redirects to it with ?redirect=1 so a
@@ -263,7 +266,7 @@ func (h *Handler) updateFolder(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) deleteFolder(w http.ResponseWriter, r *http.Request) {
-	res, err := h.svc.DeleteFolder(r.Context(), h.actor(r), r.PathValue("id"))
+	res, err := h.svc.DeleteFolder(r.Context(), h.actor(r), r.PathValue("id"), r.URL.Query().Get("permanent") == "1")
 	if err != nil {
 		h.fail(w, err)
 		return
