@@ -105,7 +105,7 @@ describe("route guards", () => {
     setup("/");
     expect(await screen.findByText("photos-r2")).toBeInTheDocument();
     expect(screen.getByText("backups-b2")).toBeInTheDocument();
-    expect(await screen.findByText(/38 GB · 12,408 files/)).toBeInTheDocument();
+    expect(await screen.findByText(/38.2 GB · 12,408 files/)).toBeInTheDocument();
     expect(screen.getByText("Connect your first bucket")).toBeInTheDocument();
   });
 
