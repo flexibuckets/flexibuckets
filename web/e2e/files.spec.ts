@@ -4,7 +4,7 @@ async function openActions(page: Page, name: string) {
   await page.getByRole("button", { name: `Actions for ${name}` }).click();
 }
 
-test("buckets, uploads, file actions, preview, trash, search and public links", async ({ page, browser }) => {
+test("buckets, uploads, file actions, preview, trash, search and public links", async ({ page, browser }, testInfo) => {
   test.setTimeout(120_000);
   const problems: string[] = [];
   page.on("console", (message) => {
@@ -55,6 +55,14 @@ test("buckets, uploads, file actions, preview, trash, search and public links", 
   await expect(page.getByRole("link", { name: "large.bin" })).toBeVisible({ timeout: 90_000 });
   await expect(page.getByRole("row", { name: /hello\.txt/ })).toContainText("12 B");
   await expect(page.getByRole("row", { name: /large\.bin/ })).toContainText("40.0 MB");
+  if (process.env.FB_VISUAL_CHECK === "1") {
+    const toggle = page.getByRole("button", { name: /Switch to (dark|light) theme/ });
+    if (await page.locator("html").getAttribute("data-theme") !== "paper") await toggle.click();
+    await page.screenshot({ path: testInfo.outputPath("paper.png"), animations: "disabled" });
+    await toggle.click();
+    await page.screenshot({ path: testInfo.outputPath("studio.png"), animations: "disabled" });
+    await toggle.click();
+  }
   await page.reload();
   await expect(hello).toBeVisible();
   await expect(page.getByRole("link", { name: "large.bin" })).toBeVisible();
@@ -195,6 +203,7 @@ test("buckets, uploads, file actions, preview, trash, search and public links", 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Open menu" }).click();
   await expect(page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Teams" })).toBeVisible();
+  if (process.env.FB_VISUAL_CHECK === "1") await page.screenshot({ path: testInfo.outputPath("mobile.png") });
   await page.getByRole("button", { name: "Close menu" }).click();
   await page.getByRole("button", { name: /Switch to (dark|light) theme/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", /paper|studio/);

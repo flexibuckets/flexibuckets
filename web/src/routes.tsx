@@ -5,6 +5,7 @@ import {
   createRoute,
   createRouter,
   redirect,
+  useRouter,
   type ErrorComponentProps,
   type RouterHistory,
 } from "@tanstack/react-router";
@@ -104,6 +105,13 @@ const homeRoute = createRoute({
     if (buckets.length > 0) throw redirect({ to: "/b/$bucketId", params: { bucketId: buckets[0].id } });
   },
   component: Home,
+  errorComponent: function HomeLoadError({ error, reset }) {
+    const router = useRouter();
+    return <div role="alert" className="space-y-3 py-6">
+      <p>{error instanceof ApiError ? error.message : "Couldn't load your buckets. Check your connection."}</p>
+      <Button variant="secondary" onClick={() => { reset(); void router.invalidate(); }}>Try again</Button>
+    </div>;
+  },
 });
 const bucketRoute = createRoute({
   getParentRoute: () => appLayout,

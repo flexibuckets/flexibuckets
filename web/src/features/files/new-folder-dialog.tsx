@@ -3,7 +3,7 @@ import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { ApiError, queryKeys } from "@/api/client";
+import { ApiError } from "@/api/client";
 import { createFolder } from "@/api/files";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
@@ -38,7 +38,7 @@ function NewFolderForm({ bucketId, parentId, onDone }: { bucketId: string; paren
     setError(null);
     try {
       await createFolder(bucketId, { name: trimmed, parentId });
-      await queryClient.invalidateQueries({ queryKey: queryKeys.items(bucketId, parentId) });
+      await queryClient.invalidateQueries({ queryKey: ["items", bucketId] });
       toast.success(`Created ${trimmed}`);
       onDone();
     } catch (e) {

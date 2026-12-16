@@ -17,9 +17,9 @@ export type TrashListing = { bucket: BucketRef; items: TrashItem[]; next: string
 export type EmptyResult = DeleteResult & { items: number; truncated: boolean };
 
 /** Follows `next` until the last page. */
-export async function listAllTrash(bucketId: string): Promise<TrashListing> {
+export async function listAllTrash(bucketId: string, signal?: AbortSignal): Promise<TrashListing> {
   const get = (cursor: string) =>
-    api<TrashListing>(`/buckets/${bucketId}/trash?limit=2000${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+    api<TrashListing>(`/buckets/${encodeURIComponent(bucketId)}/trash?limit=2000${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { signal });
   const first = await get("");
   const items = [...first.items];
   let next = first.next;
@@ -35,7 +35,7 @@ export async function restoreItem(
   kind: "file" | "folder",
   id: string,
 ): Promise<{ kind: "file" | "folder"; file?: FileItem; folder?: FolderItem }> {
-  return api(`/trash/${kind}s/${id}/restore`, { method: "POST" });
+  return api(`/trash/${kind}s/${encodeURIComponent(id)}/restore`, { method: "POST" });
 }
 
 /** Resolves on 207 too: some files failed, see result.failed. */
@@ -43,12 +43,12 @@ export async function purgeItem(
   kind: "file" | "folder",
   id: string,
 ): Promise<{ status: number; result: DeleteResult }> {
-  const { status, data } = await apiStatus<DeleteResult>(`/trash/${kind}s/${id}`, { method: "DELETE" });
+  const { status, data } = await apiStatus<DeleteResult>(`/trash/${kind}s/${encodeURIComponent(id)}`, { method: "DELETE" });
   return { status, result: data };
 }
 
 /** At most 500 top-level items per call; call again while result.truncated. */
 export async function emptyTrash(bucketId: string): Promise<{ status: number; result: EmptyResult }> {
-  const { status, data } = await apiStatus<EmptyResult>(`/buckets/${bucketId}/trash`, { method: "DELETE" });
+  const { status, data } = await apiStatus<EmptyResult>(`/buckets/${encodeURIComponent(bucketId)}/trash`, { method: "DELETE" });
   return { status, result: data };
 }

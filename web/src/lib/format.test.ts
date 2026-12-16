@@ -31,8 +31,8 @@ describe("formatRelative", () => {
     expect(formatRelative(ago(2 * 86_400_000), now)).toBe("2 days ago");
   });
   it("uses a date after a week", () => {
-    expect(formatRelative("2026-03-04T12:00:00Z", now)).toBe("Mar 4");
-    expect(formatRelative("2025-03-04T12:00:00Z", now)).toBe("Mar 4, 2025");
+    expect(formatRelative(new Date(2026, 2, 4, 12).toISOString(), now)).toBe("Mar 4");
+    expect(formatRelative(new Date(2025, 2, 4, 12).toISOString(), now)).toBe("Mar 4, 2025");
   });
 });
 

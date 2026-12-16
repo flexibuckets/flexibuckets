@@ -10,6 +10,7 @@ type Mock = {
   buckets?: { id: string; name: string; access: { role: string; permission: string } }[];
   stats?: unknown;
   statsFails?: boolean;
+  bucketsFail?: boolean;
   networkDown?: boolean;
   crash?: boolean;
 };
@@ -40,7 +41,7 @@ function mockApi(m: Mock = {}) {
       case "/auth/me":
         return m.user && !loggedOut ? json(200, { user: m.user }) : json(401, { error: "Not signed in" });
       case "/buckets":
-        return json(200, { buckets: m.buckets ?? [] });
+        return m.bucketsFail ? json(500, { error: "Buckets unavailable" }) : json(200, { buckets: m.buckets ?? [] });
       case "/stats":
         return m.statsFails ? json(500, { error: "boom" }) : json(200, { stats: m.stats ?? defaultStats });
       case "/auth/logout":
@@ -70,6 +71,16 @@ function setup(path: string) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+it("keeps the shell and retries a failed bucket list on the home route", async () => {
+  const state: Mock = { user: alice, bucketsFail: true };
+  mockApi(state);
+  setup("/");
+  expect(await screen.findByText("Buckets unavailable")).toBeInTheDocument();
+  state.bucketsFail = false;
+  await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("Connect your first bucket")).toBeInTheDocument();
 });
 
 describe("route guards", () => {

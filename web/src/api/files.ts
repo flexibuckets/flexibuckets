@@ -60,7 +60,7 @@ export async function listItems(
   if (opts.limit) q.set("limit", String(opts.limit));
   if (opts.cursor) q.set("cursor", opts.cursor);
   const qs = q.toString();
-  return api<Listing>(`/buckets/${bucketId}/items${qs ? `?${qs}` : ""}`, { signal: opts.signal });
+  return api<Listing>(`/buckets/${encodeURIComponent(bucketId)}/items${qs ? `?${qs}` : ""}`, { signal: opts.signal });
 }
 
 /** Follows `next` until the last page. Folders, path and bucket come from the first page. */
@@ -84,14 +84,14 @@ export async function searchBucket(
   bucketId: string,
   q: string,
 ): Promise<{ bucket: BucketRef; folders: FolderItem[]; files: FileItem[] }> {
-  return api(`/buckets/${bucketId}/search?q=${encodeURIComponent(q)}`);
+  return api(`/buckets/${encodeURIComponent(bucketId)}/search?q=${encodeURIComponent(q)}`);
 }
 
 export async function createFolder(
   bucketId: string,
   input: { name: string; parentId?: string | null },
 ): Promise<FolderItem> {
-  return (await api<{ folder: FolderItem }>(`/buckets/${bucketId}/folders`, { method: "POST", body: input })).folder;
+  return (await api<{ folder: FolderItem }>(`/buckets/${encodeURIComponent(bucketId)}/folders`, { method: "POST", body: input })).folder;
 }
 
 /** Find-or-create each segment of "Photos/2026"; returns the last folder (HTTP 200 or 201). */
@@ -100,7 +100,7 @@ export async function createFolderPath(
   path: string,
   parentId: string | null,
 ): Promise<FolderItem> {
-  const { data } = await apiStatus<{ folder: FolderItem; created: number }>(`/buckets/${bucketId}/folders`, {
+  const { data } = await apiStatus<{ folder: FolderItem; created: number }>(`/buckets/${encodeURIComponent(bucketId)}/folders`, {
     method: "POST",
     body: { path, parentId },
   });
@@ -108,32 +108,32 @@ export async function createFolderPath(
 }
 
 export async function getFile(id: string): Promise<FileItem & { path: Crumb[]; bucket: BucketRef }> {
-  return (await api<{ file: FileItem & { path: Crumb[]; bucket: BucketRef } }>(`/files/${id}`)).file;
+  return (await api<{ file: FileItem & { path: Crumb[]; bucket: BucketRef } }>(`/files/${encodeURIComponent(id)}`)).file;
 }
 
 export async function renameFile(id: string, name: string): Promise<FileItem> {
-  return (await api<{ file: FileItem }>(`/files/${id}`, { method: "PATCH", body: { name } })).file;
+  return (await api<{ file: FileItem }>(`/files/${encodeURIComponent(id)}`, { method: "PATCH", body: { name } })).file;
 }
 
 /** folderId null moves to the bucket root. */
 export async function moveFile(id: string, folderId: string | null): Promise<FileItem> {
-  return (await api<{ file: FileItem }>(`/files/${id}`, { method: "PATCH", body: { folderId } })).file;
+  return (await api<{ file: FileItem }>(`/files/${encodeURIComponent(id)}`, { method: "PATCH", body: { folderId } })).file;
 }
 
 export async function renameFolder(id: string, name: string): Promise<FolderItem> {
-  return (await api<{ folder: FolderItem }>(`/folders/${id}`, { method: "PATCH", body: { name } })).folder;
+  return (await api<{ folder: FolderItem }>(`/folders/${encodeURIComponent(id)}`, { method: "PATCH", body: { name } })).folder;
 }
 
 /** parentId null moves to the bucket root. */
 export async function moveFolder(id: string, parentId: string | null): Promise<FolderItem> {
-  return (await api<{ folder: FolderItem }>(`/folders/${id}`, { method: "PATCH", body: { parentId } })).folder;
+  return (await api<{ folder: FolderItem }>(`/folders/${encodeURIComponent(id)}`, { method: "PATCH", body: { parentId } })).folder;
 }
 
 export async function deleteFile(
   id: string,
   opts: { permanent?: boolean } = {},
 ): Promise<{ status: number; result: DeleteResult }> {
-  const { status, data } = await apiStatus<DeleteResult>(`/files/${id}${opts.permanent ? "?permanent=1" : ""}`, {
+  const { status, data } = await apiStatus<DeleteResult>(`/files/${encodeURIComponent(id)}${opts.permanent ? "?permanent=1" : ""}`, {
     method: "DELETE",
   });
   return { status, result: data };
@@ -144,7 +144,7 @@ export async function deleteFolder(
   id: string,
   opts: { permanent?: boolean } = {},
 ): Promise<{ status: number; result: DeleteResult }> {
-  const { status, data } = await apiStatus<DeleteResult>(`/folders/${id}${opts.permanent ? "?permanent=1" : ""}`, {
+  const { status, data } = await apiStatus<DeleteResult>(`/folders/${encodeURIComponent(id)}${opts.permanent ? "?permanent=1" : ""}`, {
     method: "DELETE",
   });
   return { status, result: data };
@@ -152,10 +152,10 @@ export async function deleteFolder(
 
 /** A plain-navigation URL: the server 302s to a presigned S3 URL. */
 export function downloadUrl(fileId: string, opts: { inline?: boolean } = {}): string {
-  return `/api/v2/files/${fileId}/download?redirect=1${opts.inline ? "&inline=1" : ""}`;
+  return `/api/v2/files/${encodeURIComponent(fileId)}/download?redirect=1${opts.inline ? "&inline=1" : ""}`;
 }
 
 /** Streams through the server; open by navigation, never fetch. */
 export function zipUrl(folderId: string): string {
-  return `/api/v2/folders/${folderId}/zip`;
+  return `/api/v2/folders/${encodeURIComponent(folderId)}/zip`;
 }

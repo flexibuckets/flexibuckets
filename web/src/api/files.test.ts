@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "./client";
-import { deleteFolder, listAllItems, moveFile, renameFile, type FileItem } from "./files";
-import { canDeleteFile, canDeleteFolder, canWrite } from "./buckets";
+import { createFolderPath, deleteFolder, listAllItems, moveFile, renameFile, searchBucket, type FileItem } from "./files";
+import { applyCors, canDeleteFile, canDeleteFolder, canWrite, createBucket } from "./buckets";
+import { listAllTrash, emptyTrash } from "./trash";
+import { signParts } from "./uploads";
 
 const fetchMock = vi.fn();
 
@@ -61,6 +63,38 @@ it("a 409 name_taken carries existingId in extra", async () => {
   expect(err).toBeInstanceOf(ApiError);
   expect(err.code).toBe("name_taken");
   expect(err.extra.existingId).toBe("abc");
+});
+
+it("encodes IDs and search text and creates folder paths", async () => {
+  fetchMock.mockResolvedValueOnce(json(200, { files: [], folders: [] }))
+    .mockResolvedValueOnce(json(201, { folder: { id: "f" }, created: 2 }));
+  await searchBucket("a/b", "a & b");
+  await createFolderPath("a/b", "one/two", null);
+  expect(fetchMock.mock.calls[0][0]).toBe("/api/v2/buckets/a%2Fb/search?q=a%20%26%20b");
+  expect(fetchMock.mock.calls[1][0]).toBe("/api/v2/buckets/a%2Fb/folders");
+  expect(fetchMock.mock.calls[1][1].body).toBe('{"path":"one/two","parentId":null}');
+});
+
+it("passes cancellation through trash pages and handles partial empty results", async () => {
+  const signal = new AbortController().signal;
+  const page = { bucket: { id: "b" }, items: [], next: "" };
+  fetchMock.mockResolvedValueOnce(json(200, { ...page, next: "next/page" }))
+    .mockResolvedValueOnce(json(200, page))
+    .mockResolvedValueOnce(json(207, { failed: [{ id: "x" }], truncated: false }));
+  await listAllTrash("b", signal);
+  expect(fetchMock.mock.calls[1][0]).toContain("cursor=next%2Fpage");
+  expect(fetchMock.mock.calls[1][1].signal).toBe(signal);
+  expect((await emptyTrash("b")).status).toBe(207);
+});
+
+it("creates buckets, applies CORS, and signs multipart parts", async () => {
+  fetchMock.mockResolvedValueOnce(json(201, { bucket: { id: "b" }, cors: { applied: false } }))
+    .mockResolvedValueOnce(json(200, { applied: true }))
+    .mockResolvedValueOnce(json(200, { upload: { id: "u" } }));
+  await createBucket({ bucket: "b", endpoint: "https://s3.test", accessKey: "a", secretKey: "s" });
+  expect(await applyCors("b")).toEqual({ applied: true });
+  await signParts("u", [2, 3]);
+  expect(fetchMock.mock.calls[2][1].body).toBe('{"parts":[2,3]}');
 });
 
 it("permission matrix", () => {

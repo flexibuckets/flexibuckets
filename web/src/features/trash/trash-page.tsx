@@ -36,7 +36,7 @@ function errorMessage(error: unknown): string {
 
 export function TrashPage({ bucketId }: { bucketId: string }) {
   const client = useQueryClient();
-  const listing = useQuery({ queryKey: queryKeys.trash(bucketId), queryFn: () => listAllTrash(bucketId) });
+  const listing = useQuery({ queryKey: queryKeys.trash(bucketId), queryFn: ({ signal }) => listAllTrash(bucketId, signal) });
   const user = useQuery({ queryKey: queryKeys.me, queryFn: me, staleTime: Infinity });
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [pending, setPending] = useState(false);

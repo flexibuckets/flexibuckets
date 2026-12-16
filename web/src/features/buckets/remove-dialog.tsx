@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { deleteBucket, type Bucket } from "@/api/buckets";
 import { ApiError, queryKeys } from "@/api/client";
+import { useCurrentBucketId } from "./use-current-bucket";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 
@@ -14,6 +15,7 @@ type Props = { bucket: Bucket; open: boolean; onOpenChange: (open: boolean) => v
 export function RemoveBucketDialog({ bucket, open, onOpenChange }: Props) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const currentBucketId = useCurrentBucketId();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,7 +30,7 @@ export function RemoveBucketDialog({ bucket, open, onOpenChange }: Props) {
       // Await the refetch: the home route reads the cached list to pick where to land.
       await queryClient.invalidateQueries({ queryKey: queryKeys.buckets });
       onOpenChange(false);
-      await navigate({ to: "/" });
+      if (currentBucketId === bucket.id) await navigate({ to: "/" });
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Can't reach the server. Check your connection.");
     } finally {

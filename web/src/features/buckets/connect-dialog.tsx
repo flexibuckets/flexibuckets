@@ -40,17 +40,18 @@ function toInput(v: BucketFormValues): BucketInput {
 type Props = { open: boolean; onOpenChange: (open: boolean) => void };
 
 export function ConnectBucketDialog({ open, onOpenChange }: Props) {
+  const [locked, setLocked] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => { if (next || !locked) onOpenChange(next); }}>
       <DialogContent aria-describedby={undefined}>
         {/* Mounted only while open, so every opening starts with an empty form. */}
-        <ConnectBody onDone={() => onOpenChange(false)} />
+        <ConnectBody onLock={setLocked} onDone={() => { setLocked(false); onOpenChange(false); }} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function ConnectBody({ onDone }: { onDone: () => void }) {
+function ConnectBody({ onDone, onLock }: { onDone: () => void; onLock: (locked: boolean) => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [values, setValues] = useState<BucketFormValues>(emptyBucketForm);
@@ -80,6 +81,8 @@ function ConnectBody({ onDone }: { onDone: () => void }) {
 
   async function connect() {
     setPending("connect");
+    onLock(true);
+    let needsAttention = false;
     setError(null);
     try {
       const { bucket, cors } = await createBucket(toInput(values));
@@ -88,10 +91,11 @@ function ConnectBody({ onDone }: { onDone: () => void }) {
       await queryClient.invalidateQueries({ queryKey: queryKeys.buckets });
       await navigate({ to: "/b/$bucketId", params: { bucketId: bucket.id } });
       if (cors.applied) onDone();
-      else setNeedsCors({ bucket, cors });
+      else { needsAttention = true; setNeedsCors({ bucket, cors }); }
     } catch (e) {
       setError(message(e));
     } finally {
+      if (!needsAttention) onLock(false);
       setPending(null);
     }
   }

@@ -30,13 +30,13 @@ export type StartUploadInput = {
 };
 
 export async function startUpload(bucketId: string, input: StartUploadInput): Promise<Upload> {
-  return (await api<{ upload: Upload }>(`/buckets/${bucketId}/uploads`, { method: "POST", body: input })).upload;
+  return (await api<{ upload: Upload }>(`/buckets/${encodeURIComponent(bucketId)}/uploads`, { method: "POST", body: input })).upload;
 }
 
 /** Fresh presigned URLs. Multipart: the listed part numbers (max 500), else the first 100. */
 export async function signParts(uploadId: string, parts?: number[]): Promise<Upload> {
   return (
-    await api<{ upload: Upload }>(`/uploads/${uploadId}/sign`, {
+    await api<{ upload: Upload }>(`/uploads/${encodeURIComponent(uploadId)}/sign`, {
       method: "POST",
       body: parts ? { parts } : undefined,
     })
@@ -44,13 +44,13 @@ export async function signParts(uploadId: string, parts?: number[]): Promise<Upl
 }
 
 export async function getUpload(uploadId: string): Promise<Upload> {
-  return (await api<{ upload: Upload }>(`/uploads/${uploadId}`)).upload;
+  return (await api<{ upload: Upload }>(`/uploads/${encodeURIComponent(uploadId)}`)).upload;
 }
 
 export async function completeUpload(uploadId: string): Promise<FileItem> {
-  return (await api<{ file: FileItem }>(`/uploads/${uploadId}/complete`, { method: "POST" })).file;
+  return (await api<{ file: FileItem }>(`/uploads/${encodeURIComponent(uploadId)}/complete`, { method: "POST" })).file;
 }
 
 export async function abortUpload(uploadId: string): Promise<void> {
-  await api<void>(`/uploads/${uploadId}`, { method: "DELETE" });
+  await api<void>(`/uploads/${encodeURIComponent(uploadId)}`, { method: "DELETE" });
 }

@@ -488,6 +488,20 @@ describe("UploadEngine", () => {
     expect(api.startUpload).toHaveBeenCalledTimes(1);
   });
 
+  it("can retry when starting an upload throws synchronously", async () => {
+    const { api } = fakeApi();
+    api.startUpload.mockImplementationOnce(() => { throw new Error("offline"); });
+    const put = new FakePut(() => "ok");
+    const engine = engineWith(api, put);
+    const [id] = engine.add([{ file: fakeFile("a.txt", 1000), bucketId: "b1", folderId: null }]);
+    await flush();
+    expect(engine.getSnapshot()[0].status).toBe("error");
+    engine.retry(id);
+    await drain(put);
+    expect(engine.getSnapshot()[0].status).toBe("done");
+    expect(api.startUpload).toHaveBeenCalledTimes(2);
+  });
+
   it("computes speed and eta from the clock over a 5 s window", async () => {
     const { api } = fakeApi();
     const put = new FakePut();

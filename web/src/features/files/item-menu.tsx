@@ -23,6 +23,7 @@ type Props = { bucketId: string; item: Item; className?: string };
 export function ItemMenu({ bucketId, item, className }: Props) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [point, setPoint] = useState<{ x: number; y: number }>();
   const [dialog, setDialog] = useState<"rename" | "move" | "share" | null>(null);
   const can = useItemPermissions(bucketId, [item]);
   const actions = useItemActions(bucketId);
@@ -30,12 +31,15 @@ export function ItemMenu({ bucketId, item, className }: Props) {
   useEffect(() => {
     const row = trigger.current?.closest("[data-item-row]");
     if (!row) return;
-    const onContext = (e: Event) => {
+    const onContext = (e: MouseEvent) => {
+      // Keep the browser menu on links and controls.
+      if (e.target instanceof Element && e.target.closest("a,button,input,select,textarea,[contenteditable]")) return;
       e.preventDefault();
+      setPoint({ x: e.clientX, y: e.clientY });
       setOpen(true);
     };
-    row.addEventListener("contextmenu", onContext);
-    return () => row.removeEventListener("contextmenu", onContext);
+    row.addEventListener("contextmenu", onContext as EventListener);
+    return () => row.removeEventListener("contextmenu", onContext as EventListener);
   }, []);
 
   const name = itemName(item);
@@ -43,11 +47,12 @@ export function ItemMenu({ bucketId, item, className }: Props) {
 
   return (
     <>
-      <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenu open={open} onOpenChange={(next) => { setOpen(next); if (!next) setPoint(undefined); }}>
         <DropdownMenuTrigger asChild>
           <button
             ref={trigger}
             type="button"
+            style={point ? { position: "fixed", left: point.x, top: point.y, width: 1, height: 1, opacity: 0, pointerEvents: "none", translate: "none" } : undefined}
             aria-label={`Actions for ${name}`}
             className={cn(
               "grid h-8 w-8 place-items-center rounded-ctl text-fg2 hover:bg-fill-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-accent",

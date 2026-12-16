@@ -21,7 +21,7 @@ export const queryKeys = {
   items: (bucketId: string, folderId: string | null) => ["items", bucketId, folderId] as const,
   search: (bucketId: string, q: string) => ["search", bucketId, q] as const,
   trash: (bucketId: string) => ["trash", bucketId] as const,
-};
+} as const;
 
 let onUnauthorized: () => void = () => {};
 

@@ -155,16 +155,9 @@ func Explain(err error, bucket string) *Error {
 	if resp.StatusCode == 403 {
 		return &Error{"access_denied", "These keys are not allowed to access this bucket. Check the key's permissions.", err}
 	}
-	return &Error{"provider_error", "The storage provider returned an error: " + firstNonEmpty(resp.Message, err.Error()), err}
-}
-
-func firstNonEmpty(s ...string) string {
-	for _, v := range s {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
+	// Provider messages and request URLs can contain credentials or signed
+	// query parameters. Keep the original error for internal inspection only.
+	return &Error{"provider_error", "The storage provider returned an error. Check the bucket configuration and permissions.", err}
 }
 
 // Verify checks that the keys can list the bucket. It only touches the one

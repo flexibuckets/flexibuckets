@@ -25,7 +25,7 @@ export function Topbar({ onOpenMenu, menuRef }: { onOpenMenu: () => void; menuRe
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const current = buckets.data?.find((b) => b.id === bucketId);
   // Read-only buckets get no New folder button at all. Outside a bucket it stays inert.
-  const showNewFolder = !current || canWrite(current.access.permission);
+  const showNewFolder = !bucketId || (!!current && canWrite(current.access.permission));
   // Outside a bucket both buttons stay, inert, so the layout doesn't jump.
   const inert = {
     "aria-disabled": true,

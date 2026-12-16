@@ -50,7 +50,7 @@ export async function listBuckets(): Promise<Bucket[]> {
 }
 
 export async function getBucket(id: string): Promise<BucketDetail> {
-  return (await api<{ bucket: BucketDetail }>(`/buckets/${id}`)).bucket;
+  return (await api<{ bucket: BucketDetail }>(`/buckets/${encodeURIComponent(id)}`)).bucket;
 }
 
 export async function verifyBucket(input: BucketInput): Promise<void> {
@@ -62,16 +62,16 @@ export async function createBucket(input: BucketInput): Promise<{ bucket: Bucket
 }
 
 export async function updateBucket(id: string, patch: BucketPatch): Promise<Bucket> {
-  return (await api<{ bucket: Bucket }>(`/buckets/${id}`, { method: "PATCH", body: patch })).bucket;
+  return (await api<{ bucket: Bucket }>(`/buckets/${encodeURIComponent(id)}`, { method: "PATCH", body: patch })).bucket;
 }
 
 export async function deleteBucket(id: string): Promise<void> {
-  await api<void>(`/buckets/${id}`, { method: "DELETE" });
+  await api<void>(`/buckets/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 /** Replaces the bucket's CORS rule with the web UI origin (the server picks it). */
 export async function applyCors(id: string): Promise<CORSResult> {
-  return api<CORSResult>(`/buckets/${id}/cors`, { method: "POST" });
+  return api<CORSResult>(`/buckets/${encodeURIComponent(id)}/cors`, { method: "POST" });
 }
 
 export function canWrite(p: Permission): boolean {

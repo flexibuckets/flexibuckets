@@ -293,7 +293,9 @@ export class UploadEngine {
     if (file.type) input.type = file.type;
     let up: Upload;
     try {
-      up = await this.api.startUpload(e.job.bucketId, input);
+      // Defer invocation so a synchronous throw cannot leave a rejected
+      // starting promise attached after the catch clears it.
+      up = await Promise.resolve().then(() => this.api.startUpload(e.job.bucketId, input));
     } catch (err) {
       e.starting = undefined;
       throw err;

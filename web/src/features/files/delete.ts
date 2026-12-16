@@ -15,8 +15,11 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * a single file. Shows the first path, then "and <k> more". Shows nothing when `failed` is empty.
  */
 export function reportDeleteFailures(status: number, result: DeleteResult): void {
-  void status;
   const { failed } = result;
+  if (status >= 500 && failed.length === 0) {
+    toast.warning("Storage couldn't delete all items. Try again.");
+    return;
+  }
   if (failed.length === 0) return;
   const rest = failed.length - 1;
   const where = rest > 0 ? `${failed[0].path} and ${rest} more` : failed[0].path;

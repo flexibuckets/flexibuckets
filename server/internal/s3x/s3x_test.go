@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strings"
 	"testing"
 
 	"github.com/minio/minio-go/v7"
@@ -68,5 +69,17 @@ func TestExplain(t *testing.T) {
 	}
 	if got := Explain(minio.ErrorResponse{Code: "AuthorizationHeaderMalformed", Region: "eu-west-1"}, "b"); got.Message != `The region does not match this bucket. Try "eu-west-1".` {
 		t.Errorf("region hint missing: %s", got.Message)
+	}
+}
+
+func TestExplainDoesNotExposeProviderSecrets(t *testing.T) {
+	for _, err := range []error{
+		errors.New("request https://example.test/?secret=private failed"),
+		minio.ErrorResponse{Code: "Unknown", Message: "secret=private"},
+	} {
+		got := Explain(err, "bucket")
+		if got.Code != "provider_error" || strings.Contains(got.Message, "private") {
+			t.Fatalf("unsafe provider error: %s", got.Message)
+		}
 	}
 }

@@ -179,6 +179,8 @@ describe("connect a bucket", () => {
     const dialog = await fillConnect(user, "Backblaze B2");
     await user.click(within(dialog).getByRole("button", { name: "Connect" }));
     expect(await screen.findByText(window.location.origin)).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog", { name: "Connected photos" })).toBeInTheDocument();
     expect(screen.getByText("GET, PUT, HEAD")).toBeInTheDocument();
     expect(screen.getByText(/open the bucket's CORS Rules/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Allow uploads" })).toBeNull();
@@ -250,6 +252,18 @@ describe("edit and remove", () => {
     await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({ method: "DELETE", path: "/buckets/b1" })));
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
     expect(await screen.findByRole("button", { name: "Connect a bucket" })).toBeInTheDocument();
+  });
+
+  it("removing another bucket keeps the current folder open", async () => {
+    const calls = mockApi({ buckets: [bucket("b1", "photos-r2"), bucket("b2", "backups")] });
+    const { router } = setup("/b/b1?folder=f1");
+    const user = userEvent.setup();
+    await openMenu(user, "backups", "Remove");
+    const dialog = await screen.findByRole("dialog", { name: "Remove backups?" });
+    await user.click(within(dialog).getByRole("button", { name: "Remove bucket" }));
+    await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({ method: "DELETE", path: "/buckets/b2" })));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(router.state.location.href).toBe("/b/b1?folder=f1");
   });
 
   it("a team bucket has no options menu", async () => {
