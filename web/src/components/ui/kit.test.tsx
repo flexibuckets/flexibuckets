@@ -26,4 +26,14 @@ describe("ui kit", () => {
     render(<Avatar name="Shivam Chaudhary" />);
     expect(screen.getByText("SC")).toBeInTheDocument();
   });
+  it("Field keeps an existing aria-describedby", () => {
+    render(
+      <Field label="Email" error="Wrong email">
+        <Input aria-describedby="hint" />
+      </Field>,
+    );
+    const ids = screen.getByLabelText("Email").getAttribute("aria-describedby")!.split(" ");
+    expect(ids).toContain("hint");
+    expect(ids).toHaveLength(2);
+  });
 });

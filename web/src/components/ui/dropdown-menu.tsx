@@ -12,7 +12,7 @@ export const DropdownMenuSub = DropdownMenuPrimitive.Sub;
 export const DropdownMenuRadioGroup = DropdownMenuPrimitive.RadioGroup;
 
 const itemBase =
-  "relative flex cursor-default select-none items-center gap-2 rounded-ctl px-2.5 py-2 text-sm text-fg2 outline-none data-[highlighted]:bg-hover data-[highlighted]:text-fg data-[disabled]:pointer-events-none data-[disabled]:opacity-50";
+  "relative flex cursor-default select-none items-center gap-2 rounded-ctl px-2.5 py-2 text-sm text-fg2 outline-none data-[highlighted]:bg-fill-hover data-[highlighted]:text-fg data-[disabled]:pointer-events-none data-[disabled]:opacity-50";
 const panel = "z-50 min-w-[10rem] overflow-hidden rounded-card border border-line bg-card p-1.5 text-fg shadow-card";
 
 export const DropdownMenuSubTrigger = React.forwardRef<

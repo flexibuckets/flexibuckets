@@ -21,7 +21,7 @@ export function Field({ label, error, children, className }: FieldProps) {
       {React.cloneElement(children, {
         id,
         "aria-invalid": error ? true : undefined,
-        "aria-describedby": error ? errorId : undefined,
+        "aria-describedby": [children.props["aria-describedby"], error ? errorId : undefined].filter(Boolean).join(" ") || undefined,
       })}
       {error ? (
         <p id={errorId} role="alert" className="text-[13px] text-danger">

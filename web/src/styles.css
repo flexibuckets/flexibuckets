@@ -20,6 +20,7 @@
   --av: #e9b949;
   --av-text: #3d2e05;
   --hover: #fff;
+  --fill-hover: #f6f1e9;
   --t1b: #fde7df;
   --t1: #b4432c;
   --t2b: #e3eedf;
@@ -50,6 +51,7 @@
   --av: #27272a;
   --av-text: #ededed;
   --hover: #1c1c1f;
+  --fill-hover: #1c1c1f;
   --t1b: #2a1a14;
   --t1: #f0a58f;
   --t2b: #1a2e05;
@@ -83,6 +85,7 @@
     --av: #27272a;
     --av-text: #ededed;
     --hover: #1c1c1f;
+  --fill-hover: #1c1c1f;
     --t1b: #2a1a14;
     --t1: #f0a58f;
     --t2b: #1a2e05;
@@ -113,6 +116,7 @@
   --color-av: var(--av);
   --color-av-text: var(--av-text);
   --color-hover: var(--hover);
+  --color-fill-hover: var(--fill-hover);
   --color-pill: var(--pill);
   --color-pillb: var(--pillb);
   --color-t1: var(--t1);

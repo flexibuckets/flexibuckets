@@ -10,8 +10,8 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary: "bg-accent text-on-accent hover:opacity-90",
-        secondary: "border border-line bg-card text-fg hover:bg-hover",
-        ghost: "text-fg2 hover:bg-hover hover:text-fg",
+        secondary: "border border-line bg-card text-fg hover:bg-fill-hover",
+        ghost: "text-fg2 hover:bg-fill-hover hover:text-fg",
         danger: "bg-danger text-on-accent hover:opacity-90",
       },
       size: {

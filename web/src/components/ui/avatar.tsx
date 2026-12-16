@@ -25,6 +25,7 @@ export const Avatar = React.forwardRef<React.ComponentRef<typeof AvatarPrimitive
     >
       {src ? <AvatarPrimitive.Image src={src} alt="" className="aspect-square h-full w-full" /> : null}
       <AvatarPrimitive.Fallback
+        role="img"
         aria-label={name}
         className="flex h-full w-full items-center justify-center bg-av text-[13px] font-bold text-av-text"
       >

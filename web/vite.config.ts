@@ -10,7 +10,10 @@ export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   // An inline (empty) config stops Vite from picking up the repo-root postcss.config.mjs (v1, Tailwind 3).
   css: { postcss: {} },
-  build: { outDir: "../server/web/ui/dist", emptyOutDir: true },
+  build: {
+    // font-src is 'self' in the CSP, so fonts must never be inlined as data: URIs.
+    assetsInlineLimit: (file: string) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),
+    outDir: "../server/web/ui/dist", emptyOutDir: true },
   server: {
     proxy: {
       "/api": {
