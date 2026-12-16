@@ -77,6 +77,8 @@ Bytes: clients ⇄ S3 directly via presigned (multipart) URLs; server only signs
 - Engine (`server/internal/sync/client`): fs watcher with periodic rescan, local SQLite state (path, size, mtime, sha256, uploaded etag), chunked resumable multipart and a bandwidth limit. One-way only: deletes are never propagated in v1.
 - Tray UI: status, pause, last errors. Auto-start.
 
+Implementation is in `desktop/`, `server/internal/sync/client/` and `server/internal/devices/`. The [desktop guide](../desktop/README.md) covers pairing, policies, builds and the native soak checks required before tagging.
+
 **Phase 5: Mobile backup (Expo)**
 - Pairing via QR code, camera-roll and folder backup, Wi-Fi/charging-only toggles, a basic browse/download view.
 - Accept OS limits: iOS background time is opportunistic, so be honest about it in the UI.

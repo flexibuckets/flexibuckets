@@ -34,5 +34,6 @@ Run the binary with `DATABASE_URL`, `ENCRYPTION_KEY` and `PUBLIC_URL` set. Migra
 - [Installation and configuration](content/docs/getting-started/quick-start.mdx)
 - [Upgrade from v1](docs/upgrade-v2.md)
 - [Roadmap](docs/v2-plan.md)
+- [Desktop backup build and usage](desktop/README.md)
 - [License](LICENSE)
 

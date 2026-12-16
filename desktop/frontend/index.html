@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FlexiBuckets Backup</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header><div class="mark" aria-hidden="true">▱</div><div><h1>FlexiBuckets</h1><p>Desktop backup</p></div><span id="status" class="badge">Loading</span></header>
+  <main>
+    <p id="error" role="alert" hidden></p>
+    <section id="pair-panel">
+      <h2>Pair with your server</h2>
+      <p>In the web app, open Settings → Devices and generate a pairing code.</p>
+      <p id="recovery" hidden>A saved connection could not be opened. <button id="reset" class="secondary" type="button">Reset connection</button></p>
+      <form id="pair-form">
+        <label>Server URL <input id="server" type="url" placeholder="https://files.example.com" required></label>
+        <label>Device name <input id="name" placeholder="My desktop" maxlength="100"></label>
+        <label>One-time code <input id="code" autocomplete="off" required></label>
+        <label class="check"><input id="http" type="checkbox"> Allow plain HTTP for a trusted LAN</label>
+        <button type="submit">Pair device</button>
+      </form>
+    </section>
+    <div id="paired" hidden>
+      <section>
+        <div class="heading"><h2>Connection</h2><button id="pause" class="secondary">Pause</button></div>
+        <p id="connected"></p>
+        <button id="disconnect" class="danger">Disconnect</button>
+      </section>
+      <section>
+        <h2>Folder backups</h2>
+        <p>Files are copied to the selected bucket. Local deletions never delete remote files.</p>
+        <ul id="mappings"></ul>
+        <form id="mapping-form">
+          <label>Local folder <span class="inline"><input id="local" readonly required><button id="choose" type="button" class="secondary">Browse</button></span></label>
+          <label>Bucket <select id="bucket" required></select></label>
+          <p id="approved" class="hint"></p>
+          <label>Destination folder <input id="prefix" placeholder="Backups/Laptop" autocomplete="off"></label>
+          <button type="submit">Add backup folder</button>
+        </form>
+      </section>
+      <section>
+        <h2>Preferences</h2>
+        <form id="preferences">
+          <label>Upload limit (MiB/s, 0 for unlimited) <input id="bandwidth" type="number" min="0" max="1048576" step="1" required></label>
+          <label class="check"><input id="autostart" type="checkbox"> Start on login</label>
+          <button type="submit" class="secondary">Save preferences</button>
+        </form>
+      </section>
+      <section><h2>Recent activity</h2><ol id="events" aria-live="polite"></ol></section>
+    </div>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

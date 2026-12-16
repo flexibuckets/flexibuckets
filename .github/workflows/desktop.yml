@@ -1,0 +1,51 @@
+name: Desktop backup builds
+
+on:
+  pull_request:
+    branches: [main, "v2/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.6"
+          cache-dependency-path: |
+            desktop/go.sum
+            server/go.sum
+      - name: Install Linux webview dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev pkg-config
+      - name: Test desktop package
+        working-directory: desktop
+        run: go test ./...
+      - name: Build Windows application
+        if: runner.os == 'Windows'
+        working-directory: desktop
+        shell: bash
+        run: |
+          mkdir -p build
+          go build -tags production -ldflags '-H=windowsgui' -o build/flexibuckets-backup.exe .
+      - name: Build macOS application bundle
+        if: runner.os == 'macOS'
+        run: bash desktop/scripts/build-macos.sh
+      - name: Build Linux application
+        if: runner.os == 'Linux'
+        working-directory: desktop
+        run: |
+          mkdir -p build
+          go build -tags production -o build/flexibuckets-backup .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flexibuckets-backup-${{ runner.os }}-${{ runner.arch }}
+          path: desktop/build/*

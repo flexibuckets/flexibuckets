@@ -1,0 +1,14 @@
+---
+title: Desktop backup
+description: Pair a desktop and copy local folders to your buckets.
+---
+
+Open **Settings → Devices** in the web app and generate a one-time pairing code. The code expires after ten minutes. Enter the server URL and code in FlexiBuckets Backup on your desktop.
+
+Choose a local folder, a writable bucket and an optional destination folder. The desktop watches for changes and periodically scans for missed changes. You can pause backups from the tray and set an upload speed limit or start on login in Preferences.
+
+Backups are one-way. Removing a local file leaves the remote copy in place. A rename uploads the new path and keeps the old copy. Changes to an existing file replace its remote copy when permissions allow. Symbolic links are skipped.
+
+Instance admins can limit a device to selected buckets and folders. Bucket owners and team admins can set approved folders for the buckets they manage. Both restrictions apply to device writes. Revoke a device from **Settings → Devices** if it is lost or no longer used.
+
+Use HTTPS for the server and storage endpoints. Plain HTTP can be enabled explicitly for a trusted LAN. A presigned URL already issued to a device can remain valid until it expires after revocation.
