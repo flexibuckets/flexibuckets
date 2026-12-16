@@ -30,6 +30,7 @@ import (
 	"github.com/flexibuckets/flexibuckets/server/internal/system"
 	"github.com/flexibuckets/flexibuckets/server/internal/teams"
 	"github.com/flexibuckets/flexibuckets/server/internal/webhooks"
+	"github.com/flexibuckets/flexibuckets/server/web"
 )
 
 var version = "2.0.0-dev"
@@ -184,7 +185,7 @@ func run(log *slog.Logger) error {
 			Audit:    audit.NewHandler(pool, log),
 			System: system.NewHandler(pool, system.Options{Version: version, DeploymentMode: cfg.DeploymentMode,
 				UpdateCheck: cfg.UpdateCheck, Logger: log}),
-			Stats: stats.NewHandler(stats.NewService(pool, version, nil), log), Logger: log, Version: version}),
+			Stats: stats.NewHandler(stats.NewService(pool, version, nil), log), Logger: log, Version: version, UI: web.Handler()}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}

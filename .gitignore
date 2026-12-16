@@ -45,3 +45,6 @@ yarn.lock
 .VSCodeCounter
 ./src/lib/paddle.ts
 .openapi-gen
+# web UI
+web/node_modules/
+server/web/ui/dist/

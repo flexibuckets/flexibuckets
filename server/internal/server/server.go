@@ -35,6 +35,7 @@ type Deps struct {
 	Backup   *backup.Handler
 	Audit    *audit.Handler
 	System   *system.Handler
+	UI       http.Handler
 	Logger   *slog.Logger
 	Version  string
 }
@@ -83,6 +84,9 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "Not found")
 	})
+	if d.UI != nil {
+		mux.Handle("/", d.UI)
+	}
 
 	var h http.Handler = mux
 	h = d.Auth.Authenticate(h)
