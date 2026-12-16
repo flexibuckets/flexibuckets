@@ -1,0 +1,28 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: upgrade-test
+      POSTGRES_DB: flexibuckets
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d flexibuckets"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  app:
+    image: ${FB_TEST_IMAGE:-flexibuckets/flexibuckets:1.1.7}
+    environment:
+      DATABASE_URL: postgresql://postgres:upgrade-test@db:5432/flexibuckets
+      ENCRYPTION_KEY: BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=
+      NEXTAUTH_SECRET: upgrade-test-only-secret
+      NEXTAUTH_URL: http://localhost:3000
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      PUBLIC_URL: http://localhost:3000
+      DEPLOYMENT_MODE: local
+      PORT: 3000
+    ports:
+      - "127.0.0.1::3000"
+    depends_on:
+      db:
+        condition: service_healthy

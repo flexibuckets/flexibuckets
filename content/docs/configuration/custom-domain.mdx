@@ -1,0 +1,135 @@
+---
+title: Custom Domain
+description: Serve FlexiBuckets on your own domain with the bundled Traefik, Coolify, Dokploy, or your own reverse proxy in a homelab.
+---
+
+> This page describes FlexiBuckets 2.0.
+
+FlexiBuckets needs to know the address people use to reach it. That address goes into share links, upload links and password reset emails. It is also the origin your buckets' CORS rules allow uploads from; FlexiBuckets keeps those rules up to date for you.
+
+You set it in one of two places:
+
+- **In the app:** **Settings → Instance → Domain** (admins only). This setting takes effect right away without a restart.
+- **In the environment:** `PUBLIC_URL=https://files.example.com`. It is used whenever no domain is set in the app.
+
+Who routes traffic to the server and gets the HTTPS certificate depends on how you installed it. Pick your setup below.
+
+## 1. Install script (bundled Traefik)
+
+The install script runs Traefik next to FlexiBuckets. In this setup, saving a domain in **Settings → Instance** also writes Traefik's route. Traefik picks the route up within seconds and gets a Let's Encrypt certificate, with no restart.
+
+1. Point an **A record** for your domain (for example `files.example.com`) at your server's public IP.
+2. Make sure ports **80 and 443** are open. Let's Encrypt checks port 80.
+3. In **Settings → Instance**, save the domain and use **Check saved domain** to verify it.
+
+This works because the install script sets these variables:
+
+| Variable | What it does |
+|---|---|
+| `TRAEFIK_DYNAMIC_DIR` | The folder Traefik reads routes from (`/etc/traefik/dynamic`). FlexiBuckets writes `config.yml` there. |
+| `TRAEFIK_SERVICE_URL` | How Traefik reaches FlexiBuckets. Default `http://app:<PORT>`. |
+| `ACME_EMAIL` | The email Let's Encrypt uses for expiry notices. |
+| `SERVER_IP` | Your server's public IP. The check warns when DNS points somewhere else. |
+
+FlexiBuckets only writes the route in server mode (`DEPLOYMENT_MODE=server`). If you remove the domain, it deletes the file, but only if FlexiBuckets wrote it.
+
+## 2. Coolify or Dokploy
+
+Coolify and Dokploy run their own Traefik and handle domains and certificates for you. Let them do it:
+
+1. In Coolify or Dokploy, add your domain to the FlexiBuckets service, pointing at container port **3000**, and enable HTTPS. Their docs cover the DNS record they need.
+2. In FlexiBuckets, set the same domain in **Settings → Instance**, or set `PUBLIC_URL`, so links use it.
+3. Don't set `TRAEFIK_DYNAMIC_DIR`. FlexiBuckets then only stores the domain and never touches the platform's proxy.
+
+See the [Coolify installation guide](/docs/installation/coolify/) and [Dokploy installation guide](/docs/installation/dokploy/) for complete Compose setup steps.
+
+## 3. Your own server or homelab
+
+Run FlexiBuckets with `DEPLOYMENT_MODE=local`, which leaves out the bundled Traefik, and put any reverse proxy in front. Then set the domain in **Settings → Instance**.
+
+Whatever proxy you use, it must:
+
+- pass the original `Host` header through
+- set `X-Forwarded-For` and `X-Forwarded-Proto`
+
+Set `TRUST_PROXY=true` so FlexiBuckets reads the client's IP from that header (for rate limits and the audit log). Only turn it on behind a proxy.
+
+File uploads and downloads go straight between the browser and your S3 bucket, so the proxy never carries file bytes. The one large request is a backup import (up to 256 MB).
+
+### Caddy (simplest, automatic HTTPS)
+
+```text
+files.example.com {
+    reverse_proxy localhost:3000
+}
+```
+
+Caddy gets and renews the certificate itself. Ports 80 and 443 must reach it.
+
+### Nginx
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name files.example.com;
+    ssl_certificate     /etc/letsencrypt/live/files.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/files.example.com/privkey.pem;
+    client_max_body_size 300m;  # backup imports
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+Get the certificate with `certbot --nginx -d files.example.com`.
+
+### Your own Traefik
+
+Add labels to the FlexiBuckets container:
+
+```yaml
+labels:
+  - traefik.enable=true
+  - traefik.http.routers.flexibuckets.rule=Host(`files.example.com`)
+  - traefik.http.routers.flexibuckets.entrypoints=websecure
+  - traefik.http.routers.flexibuckets.tls.certresolver=letsencrypt
+  - traefik.http.services.flexibuckets.loadbalancer.server.port=3000
+```
+
+Alternatively, mount your Traefik's dynamic folder into FlexiBuckets and set `TRAEFIK_DYNAMIC_DIR`, and FlexiBuckets will write the route for you. Your Traefik needs a cert resolver named `letsencrypt` and entrypoints named `web` and `websecure`.
+
+### No open ports: Cloudflare Tunnel
+
+If you can't forward ports (CGNAT, ISP restrictions), run `cloudflared` and route a public hostname to `http://localhost:3000`. Cloudflare handles HTTPS. Its 100 MB request limit doesn't affect file uploads, because they go straight to S3.
+
+### Private only: Tailscale or LAN
+
+- **Tailscale:** `tailscale serve --bg 3000` serves FlexiBuckets at `https://<machine>.<tailnet>.ts.net` to your devices only. Enter that name as the domain.
+- **LAN with plain HTTP:** give the server a local name (in your router or Pi-hole, for example `files.lan`). Enter `files.lan:3000` as the domain and turn **HTTPS** off. Browsers only allow some features over HTTPS, so prefer Tailscale or a real certificate if you can.
+
+## After changing the domain
+
+- **Buckets are updated for you.** Browsers upload straight to S3, and a bucket only accepts uploads from origins its CORS rules allow. When the domain changes, FlexiBuckets adds the new address to every bucket's rules and **keeps the addresses already there**, so upload pages still open on the old address keep working. New buckets get the current address when you connect them.
+  - **What it changes:** only FlexiBuckets' own CORS rule. Rules you added yourself are left alone. The rule keeps the 10 most recent addresses.
+  - **If a bucket fails** (offline, or its key can't change CORS), **Settings → Domain** lists it. It is retried at the next start, or right away with **Update buckets again**.
+  - **Providers without a CORS API:** Backblaze B2, IDrive e2 and Storj are skipped. Add the new address in their console yourself.
+- **Share links** created from now on use the new domain. Links already sent keep their old host, so keep the old name pointing at the server for a while, or tell people the new link.
+- **Signed-in sessions** belong to the old address. Everyone signs in again on the new one.
+
+## Troubleshooting with Check
+
+**Settings → Domain → Check** looks up the domain's DNS records and compares them with `SERVER_IP` when set. It then requests a one-time address on the domain that only this server can answer, so a success means the domain really reaches *this* FlexiBuckets and not some other site.
+
+| Message | What to do |
+|---|---|
+| No DNS records found | Add the A record and wait for DNS to update (usually minutes). |
+| DNS points to X, not to this server | Fix the A record, or `SERVER_IP` if the IP changed. |
+| Something other than this server is behind it | Your proxy routes the domain somewhere else. Check its config. |
+| Connection refused or timed out | Open ports 80/443, set up port forwarding on your router, or check the firewall. |
+| Certificate error | The proxy has no valid certificate yet. With Let's Encrypt, check that port 80 is reachable. |
+
+Some home routers can't reach their own public address from inside the network (no "hairpin NAT"), so the check can fail even though the domain works from outside. Try the address on mobile data to be sure.

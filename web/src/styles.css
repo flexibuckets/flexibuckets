@@ -1,0 +1,154 @@
+@import "tailwindcss";
+@import "@fontsource-variable/fraunces";
+@import "@fontsource-variable/nunito-sans";
+@import "@fontsource-variable/jetbrains-mono";
+
+:root,
+[data-theme="paper"] {
+  color-scheme: light;
+  --bg: #fbf8f3;
+  --side: #f3ede3;
+  --card: #fff;
+  --line: #efe7da;
+  --line2: #f6f1e9;
+  --text: #2b2622;
+  --text2: #5c534b;
+  --muted: #8a7f74;
+  --accent: #c8553d;
+  --on-accent: #fff;
+  --track: #e6dccd;
+  --av: #e9b949;
+  --av-text: #3d2e05;
+  --hover: #fff;
+  --fill-hover: #f6f1e9;
+  --t1b: #fde7df;
+  --t1: #b4432c;
+  --t2b: #e3eedf;
+  --t2: #3f6b33;
+  --t3b: #e2e8f5;
+  --t3: #3a5590;
+  --t4b: #fbf0d2;
+  --t4: #8a6410;
+  --pillb: #e3eedf;
+  --pill: #3f6b33;
+  --danger: #b42318;
+  --shadow: 0 1px 2px rgba(60, 40, 20, 0.06), 0 4px 16px rgba(60, 40, 20, 0.06);
+}
+
+[data-theme="studio"] {
+  color-scheme: dark;
+  --bg: #0b0b0c;
+  --side: #0f0f11;
+  --card: #141416;
+  --line: #232327;
+  --line2: #1b1b1e;
+  --text: #ededed;
+  --text2: #a1a1a6;
+  --muted: #7c7c82;
+  --accent: #a3e635;
+  --on-accent: #0b0b0c;
+  --track: #232327;
+  --av: #27272a;
+  --av-text: #ededed;
+  --hover: #1c1c1f;
+  --fill-hover: #1c1c1f;
+  --t1b: #2a1a14;
+  --t1: #f0a58f;
+  --t2b: #1a2e05;
+  --t2: #a3e635;
+  --t3b: #16202e;
+  --t3: #8fb3f0;
+  --t4b: #2b2410;
+  --t4: #e9c46a;
+  --pillb: #1a2e05;
+  --pill: #a3e635;
+  --danger: #f97066;
+  --shadow: none;
+}
+
+/* Before the theme is applied by JS (no inline script allowed by the CSP),
+   follow the system preference so dark users never see a white flash. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --bg: #0b0b0c;
+    --side: #0f0f11;
+    --card: #141416;
+    --line: #232327;
+    --line2: #1b1b1e;
+    --text: #ededed;
+    --text2: #a1a1a6;
+    --muted: #7c7c82;
+    --accent: #a3e635;
+    --on-accent: #0b0b0c;
+    --track: #232327;
+    --av: #27272a;
+    --av-text: #ededed;
+    --hover: #1c1c1f;
+  --fill-hover: #1c1c1f;
+    --t1b: #2a1a14;
+    --t1: #f0a58f;
+    --t2b: #1a2e05;
+    --t2: #a3e635;
+    --t3b: #16202e;
+    --t3: #8fb3f0;
+    --t4b: #2b2410;
+    --t4: #e9c46a;
+    --pillb: #1a2e05;
+    --pill: #a3e635;
+    --danger: #f97066;
+    --shadow: none;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-side: var(--side);
+  --color-card: var(--card);
+  --color-line: var(--line);
+  --color-line2: var(--line2);
+  --color-fg: var(--text);
+  --color-fg2: var(--text2);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-track: var(--track);
+  --color-av: var(--av);
+  --color-av-text: var(--av-text);
+  --color-hover: var(--hover);
+  --color-fill-hover: var(--fill-hover);
+  --color-pill: var(--pill);
+  --color-pillb: var(--pillb);
+  --color-t1: var(--t1);
+  --color-t1b: var(--t1b);
+  --color-t2: var(--t2);
+  --color-t2b: var(--t2b);
+  --color-t3: var(--t3);
+  --color-t3b: var(--t3b);
+  --color-t4: var(--t4);
+  --color-t4b: var(--t4b);
+  --color-danger: var(--danger);
+
+  --font-serif: "Fraunces Variable", Georgia, serif;
+  --font-sans: "Nunito Sans Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --radius-ctl: 10px;
+  --radius-field: 12px;
+  --radius-card: 16px;
+
+  --shadow-card: var(--shadow);
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+}

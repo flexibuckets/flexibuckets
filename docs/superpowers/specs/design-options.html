@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlexiBuckets v2: design directions</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Inter,system-ui,sans-serif;background:#e9e9ec;color:#111;padding:32px 20px 80px}
+.intro{max-width:1180px;margin:0 auto 28px}
+.intro h1{font-size:26px;font-weight:600;margin-bottom:6px}
+.intro p{color:#555;font-size:15px;line-height:1.6;max-width:760px}
+.opt{max-width:1180px;margin:0 auto 56px}
+.label{display:flex;align-items:baseline;gap:12px;margin-bottom:10px;flex-wrap:wrap}
+.label b{font-size:20px;font-weight:600}
+.label span{color:#555;font-size:14px}
+.notes{color:#444;font-size:13.5px;line-height:1.6;margin-top:10px;max-width:900px}
+.frame{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:600px;border-radius:14px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.12),0 12px 40px rgba(0,0,0,.10)}
+.side{padding:18px 14px;display:flex;flex-direction:column;gap:4px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px;padding:4px 8px 16px}
+.brand .logo{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font-size:16px}
+.nav{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;font-size:14px;cursor:default}
+.nav i{font-size:18px}
+.sec{font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;padding:16px 10px 6px}
+.quota{margin-top:auto;padding:12px 10px;font-size:12.5px}
+.bar{height:6px;border-radius:99px;margin-top:8px;overflow:hidden}
+.bar div{height:100%;width:38%}
+.main{display:flex;flex-direction:column;min-width:0}
+.top{display:flex;align-items:center;gap:12px;padding:14px 22px}
+.search{flex:1;display:flex;align-items:center;gap:10px;padding:0 14px;height:40px;font-size:14px}
+.btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;font-size:14px;font-weight:500;white-space:nowrap}
+.av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:600}
+.content{padding:8px 22px 22px;flex:1}
+.crumbs{display:flex;align-items:center;gap:6px;font-size:14px;margin:6px 0 16px}
+.crumbs .cur{font-weight:600}
+.h{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.h h2{font-size:20px}
+.tools{display:flex;gap:6px}
+.ic{width:34px;height:34px;display:grid;place-items:center;font-size:18px}
+.folders{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:20px}
+.fold{display:flex;align-items:center;gap:10px;padding:12px 14px;font-size:14px;font-weight:500;min-width:0}
+.fold span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:500;font-size:12.5px;padding:10px 12px}
+td{padding:11px 12px;white-space:nowrap}
+td.n{display:flex;align-items:center;gap:10px}
+.ft{width:30px;height:30px;border-radius:7px;display:grid;place-items:center;font-size:16px;flex:none}
+.pill{font-size:11.5px;padding:2px 8px;border-radius:99px;font-weight:500}
+.up{margin-top:16px;display:flex;align-items:center;gap:14px;padding:12px 14px;font-size:13.5px}
+.up .bar{flex:1;margin:0}
+.up .bar div{width:64%}
+
+/* 1 classic: v1 continuity */
+.c1 .frame{background:hsl(40 20% 97%);color:hsl(45 11% 7%)}
+.c1 .side{background:hsl(0 0% 98%);border-right:1px solid hsl(240 5.9% 90%)}
+.c1 .logo{background:hsl(346.8 77.2% 49.8%);color:#fff}
+.c1 .nav{color:hsl(240 3.8% 36%)}
+.c1 .nav.on{background:hsl(346.8 77.2% 49.8%);color:#fff}
+.c1 .sec,.c1 .quota{color:hsl(240 3.8% 46%)}
+.c1 .bar{background:hsl(240 4.8% 92%)}.c1 .bar div{background:hsl(346.8 77.2% 49.8%)}
+.c1 .top{border-bottom:1px solid hsl(240 5.9% 90%);background:#fff}
+.c1 .search{border:1px solid hsl(240 5.9% 90%);border-radius:.5rem;color:hsl(240 3.8% 46%)}
+.c1 .btn{border-radius:.5rem}
+.c1 .btn.p{background:hsl(346.8 77.2% 49.8%);color:#fff}
+.c1 .btn.s{border:1px solid hsl(240 5.9% 90%);background:#fff}
+.c1 .av{background:hsl(240 4.8% 92%)}
+.c1 .ic{border:1px solid hsl(240 5.9% 90%);border-radius:.5rem;background:#fff}
+.c1 .fold{background:#fff;border:1px solid hsl(240 5.9% 90%);border-radius:.5rem}
+.c1 .fold i{color:hsl(346.8 77.2% 49.8%);font-size:20px}
+.c1 .card{background:#fff;border:1px solid hsl(240 5.9% 90%);border-radius:.5rem;overflow:hidden}
+.c1 th{color:hsl(240 3.8% 46%);border-bottom:1px solid hsl(240 5.9% 90%)}
+.c1 td{border-bottom:1px solid hsl(240 5.9% 94%)}
+.c1 .ft{background:hsl(346.8 77.2% 95%);color:hsl(346.8 77.2% 42%)}
+.c1 .pill{background:hsl(120 56% 90%);color:hsl(120 65% 28%)}
+.c1 .muted{color:hsl(240 3.8% 46%)}
+.c1 .up{background:#fff;border:1px solid hsl(240 5.9% 90%);border-radius:.5rem}
+
+/* 2 drive-like clean */
+.c2 .frame{background:#f8fafd;color:#1f1f1f;font-family:Inter,system-ui,sans-serif}
+.c2 .side{background:#f8fafd}
+.c2 .logo{background:#0b57d0;color:#fff;border-radius:50%}
+.c2 .newbtn{display:flex;align-items:center;gap:12px;background:#fff;border-radius:16px;padding:16px 20px;font-weight:500;font-size:14px;margin:0 0 14px;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.c2 .nav{border-radius:99px;color:#1f1f1f;padding:8px 16px}
+.c2 .nav.on{background:#c2e7ff;color:#001d35;font-weight:500}
+.c2 .sec{color:#5f6368;text-transform:none;letter-spacing:0;font-size:13px}
+.c2 .quota{color:#5f6368}
+.c2 .bar{background:#e3e3e3}.c2 .bar div{background:#0b57d0}
+.c2 .search{background:#e9eef6;border-radius:99px;height:46px;padding:0 18px;color:#444}
+.c2 .main{background:#fff;border-radius:16px;margin:0 12px 12px 0}
+.c2 .top{padding:10px 18px}
+.c2 .av{background:#0b57d0;color:#fff}
+.c2 .btn.s{border:1px solid #747775;border-radius:8px;height:32px;font-size:13px;color:#444}
+.c2 .ic{border-radius:50%;color:#444}
+.c2 .h h2{font-weight:400;font-size:22px}
+.c2 .chips{display:flex;gap:8px;margin-bottom:18px}
+.c2 .fold{background:#f0f4f9;border-radius:12px}
+.c2 .fold i{color:#444;font-size:20px}
+.c2 th{color:#444;border-bottom:1px solid #e3e3e3}
+.c2 td{border-bottom:1px solid #e3e3e3}
+.c2 tr:hover td{background:#f0f4f9}
+.c2 .ft{background:transparent;color:#0b57d0;font-size:20px}
+.c2 .pill{background:#c4eed0;color:#0f5223}
+.c2 .muted{color:#5f6368}
+.c2 .up{background:#fff;border-radius:16px;box-shadow:0 4px 16px rgba(0,0,0,.14)}
+
+/* 3 studio: dense, dark, pro */
+.c3 .frame{background:#0b0b0c;color:#ededed;font-size:13px}
+.c3 .side{background:#0b0b0c;border-right:1px solid #1f1f22}
+.c3 .logo{background:#ededed;color:#0b0b0c;border-radius:6px}
+.c3 .nav{color:#a1a1a6;padding:6px 10px;font-size:13px;border-radius:6px}
+.c3 .nav.on{background:#1c1c1f;color:#fff}
+.c3 .nav kbd{margin-left:auto}
+.c3 kbd{font-family:"JetBrains Mono",monospace;font-size:11px;border:1px solid #2a2a2e;border-radius:4px;padding:1px 5px;color:#8a8a90}
+.c3 .sec{color:#6b6b70;font-size:11px}
+.c3 .quota{color:#8a8a90;font-family:"JetBrains Mono",monospace;font-size:11.5px}
+.c3 .bar{background:#1f1f22;height:4px}.c3 .bar div{background:#a3e635}
+.c3 .top{border-bottom:1px solid #1f1f22;padding:10px 18px}
+.c3 .search{border:1px solid #2a2a2e;border-radius:6px;height:34px;color:#8a8a90;font-size:13px;background:#111113}
+.c3 .btn{height:32px;font-size:13px;border-radius:6px}
+.c3 .btn.p{background:#ededed;color:#0b0b0c}
+.c3 .btn.s{border:1px solid #2a2a2e;color:#ededed}
+.c3 .av{background:#27272a;color:#ededed;width:28px;height:28px;font-size:11px}
+.c3 .content{padding:8px 18px 18px}
+.c3 .crumbs{font-family:"JetBrains Mono",monospace;font-size:12.5px;color:#8a8a90}
+.c3 .crumbs .cur{color:#ededed;font-weight:500}
+.c3 .h h2{font-size:15px;font-weight:500}
+.c3 .ic{border:1px solid #2a2a2e;border-radius:6px;width:30px;height:30px;font-size:16px;color:#a1a1a6}
+.c3 table{font-size:13px}
+.c3 th{color:#6b6b70;font-weight:400;border-bottom:1px solid #1f1f22;padding:7px 10px;font-size:12px}
+.c3 td{border-bottom:1px solid #161618;padding:7px 10px}
+.c3 td.mono{font-family:"JetBrains Mono",monospace;font-size:12px;color:#a1a1a6}
+.c3 tr.sel td{background:#14161a}
+.c3 .ft{width:22px;height:22px;font-size:15px;color:#a1a1a6}
+.c3 .ft.d{color:#a3e635}
+.c3 .pill{background:#1a2e05;color:#a3e635;font-family:"JetBrains Mono",monospace;font-size:10.5px;border-radius:4px}
+.c3 .muted{color:#8a8a90}
+.c3 .up{border:1px solid #1f1f22;border-radius:6px;font-family:"JetBrains Mono",monospace;font-size:12px;color:#a1a1a6;background:#111113}
+.c3 .up .bar div{background:#a3e635}
+
+/* 4 paper: warm, personal */
+.c4 .frame{background:#fbf8f3;color:#2b2622;font-family:"Nunito Sans",system-ui,sans-serif}
+.c4 .side{background:#f3ede3}
+.c4 .brand{font-family:Fraunces,Georgia,serif;font-size:19px}
+.c4 .logo{background:#c8553d;color:#fff;border-radius:10px}
+.c4 .nav{color:#5c534b;border-radius:10px;font-size:14.5px}
+.c4 .nav.on{background:#fff;color:#2b2622;font-weight:700;box-shadow:0 1px 2px rgba(60,40,20,.08)}
+.c4 .nav.on i{color:#c8553d}
+.c4 .sec{color:#8a7f74;text-transform:none;letter-spacing:0;font-size:13px;font-weight:700}
+.c4 .quota{color:#6b6158;background:#fff;border-radius:12px;margin:8px 4px 0}
+.c4 .bar{background:#efe7da;height:8px}.c4 .bar div{background:#c8553d}
+.c4 .top{padding:18px 28px 6px}
+.c4 .search{background:#fff;border:1px solid #e8dfd2;border-radius:12px;height:44px;color:#8a7f74}
+.c4 .btn{border-radius:12px;height:44px;font-weight:700}
+.c4 .btn.p{background:#c8553d;color:#fff}
+.c4 .btn.s{background:#fff;border:1px solid #e8dfd2}
+.c4 .av{background:#e9b949;color:#3d2e05}
+.c4 .content{padding:8px 28px 28px}
+.c4 .greet{font-family:Fraunces,Georgia,serif;font-size:30px;font-weight:500;margin:10px 0 4px}
+.c4 .crumbs{color:#8a7f74}
+.c4 .h h2{font-family:Fraunces,Georgia,serif;font-size:19px;font-weight:500}
+.c4 .ic{background:#fff;border:1px solid #e8dfd2;border-radius:10px;color:#5c534b}
+.c4 .folders{gap:14px}
+.c4 .fold{background:#fff;border:1px solid #efe7da;border-radius:16px;flex-direction:column;align-items:flex-start;padding:16px;gap:6px}
+.c4 .fold i{font-size:26px}
+.c4 .fold small{color:#8a7f74;font-weight:400;font-size:12.5px}
+.c4 .card{background:#fff;border:1px solid #efe7da;border-radius:16px;overflow:hidden}
+.c4 th{color:#8a7f74;font-weight:600;border-bottom:1px solid #f1ebe1}
+.c4 td{border-bottom:1px solid #f6f1e9}
+.c4 .ft{border-radius:10px}
+.c4 .t1{background:#fde7df;color:#b4432c}.c4 .t2{background:#e3eedf;color:#3f6b33}.c4 .t3{background:#e2e8f5;color:#3a5590}.c4 .t4{background:#fbf0d2;color:#8a6410}
+.c4 .pill{background:#e3eedf;color:#3f6b33}
+.c4 .muted{color:#8a7f74}
+.c4 .up{background:#fff;border:1px solid #efe7da;border-radius:16px}
+@media (max-width:860px){.frame{grid-template-columns:1fr}.side{display:none}.folders{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<div class="intro">
+  <h1>FlexiBuckets v2: four design directions</h1>
+  <p>The same screen in each: a bucket's folder with files, the sidebar, search, and an upload in progress. Pick one (or say "2 but with 4's colours"). Whatever you pick becomes the theme for every screen: sign-in, share pages, settings.</p>
+</div>
+
+<!-- 1 -->
+<section class="opt c1">
+  <div class="label"><b>1. Classic</b><span>v1's look, carried over: rose accent, shadcn components, warm off-white</span></div>
+  <div class="frame">
+    <aside class="side">
+      <div class="brand"><div class="logo"><i class="ti ti-bucket"></i></div>FlexiBuckets</div>
+      <div class="nav on"><i class="ti ti-folder"></i>Files</div>
+      <div class="nav"><i class="ti ti-share"></i>Shared</div>
+      <div class="nav"><i class="ti ti-upload"></i>Upload links</div>
+      <div class="nav"><i class="ti ti-users"></i>Teams</div>
+      <div class="nav"><i class="ti ti-trash"></i>Trash</div>
+      <div class="sec">Buckets</div>
+      <div class="nav"><i class="ti ti-database"></i>photos-r2</div>
+      <div class="nav"><i class="ti ti-database"></i>backups-b2</div>
+      <div class="nav"><i class="ti ti-settings"></i>Settings</div>
+      <div class="quota">photos-r2 · 38 GB<div class="bar"><div></div></div></div>
+    </aside>
+    <div class="main">
+      <div class="top"><div class="search"><i class="ti ti-search"></i>Search in photos-r2</div><span class="btn s"><i class="ti ti-folder-plus"></i>New folder</span><span class="btn p"><i class="ti ti-upload"></i>Upload</span><div class="av">SC</div></div>
+      <div class="content">
+        <div class="crumbs muted">photos-r2 <i class="ti ti-chevron-right"></i> <span class="cur" style="color:inherit">Trips</span> <i class="ti ti-chevron-right"></i> <span class="cur">Goa 2026</span></div>
+        <div class="h"><h2>Goa 2026</h2><div class="tools"><span class="ic"><i class="ti ti-list"></i></span><span class="ic"><i class="ti ti-layout-grid"></i></span></div></div>
+        <div class="folders"><div class="fold"><i class="ti ti-folder"></i><span>Beach</span></div><div class="fold"><i class="ti ti-folder"></i><span>Food</span></div><div class="fold"><i class="ti ti-folder"></i><span>Videos</span></div><div class="fold"><i class="ti ti-folder"></i><span>Raw</span></div></div>
+        <div class="card"><table>
+          <tr><th>Name</th><th>Size</th><th>Modified</th><th></th></tr>
+          <tr><td class="n"><span class="ft"><i class="ti ti-photo"></i></span>sunset-baga.jpg</td><td class="muted">4.2 MB</td><td class="muted">2 days ago</td><td><span class="pill">Shared</span></td></tr>
+          <tr><td class="n"><span class="ft"><i class="ti ti-movie"></i></span>drone-fort.mp4</td><td class="muted">812 MB</td><td class="muted">2 days ago</td><td></td></tr>
+          <tr><td class="n"><span class="ft"><i class="ti ti-file-text"></i></span>itinerary.pdf</td><td class="muted">220 KB</td><td class="muted">Mar 4</td><td></td></tr>
+          <tr><td class="n"><span class="ft"><i class="ti ti-file-zip"></i></span>raw-day1.zip</td><td class="muted">2.1 GB</td><td class="muted">Mar 3</td><td></td></tr>
+        </table></div>
+        <div class="up"><i class="ti ti-upload"></i>Uploading drone-fort-2.mp4<div class="bar"><div></div></div>64%</div>
+      </div>
+    </div>
+  </div>
+  <p class="notes">Feels like: the app you have today, tidied. Least surprise for existing users, least work. Rose is bold; it reads more "SaaS dashboard" than "my files".</p>
+</section>
+
+<!-- 2 -->
+<section class="opt c2">
+  <div class="label"><b>2. Clean</b><span>Drive-like: airy, blue accent, pill search, content on a white sheet</span></div>
+  <div class="frame">
+    <aside class="side">
+      <div class="brand"><div class="logo"><i class="ti ti-bucket"></i></div>FlexiBuckets</div>
+      <div class="newbtn"><i class="ti ti-plus" style="font-size:20px"></i>New</div>
+      <div class="nav on"><i class="ti ti-folder"></i>My files</div>
+      <div class="nav"><i class="ti ti-share"></i>Shared</div>
+      <div class="nav"><i class="ti ti-upload"></i>Upload links</div>
+      <div class="nav"><i class="ti ti-users"></i>Teams</div>
+      <div class="nav"><i class="ti ti-trash"></i>Trash</div>
+      <div class="sec">Buckets</div>
+      <div class="nav"><i class="ti ti-cloud"></i>photos-r2</div>
+      <div class="nav"><i class="ti ti-cloud"></i>backups-b2</div>
+      <div class="quota">38 GB used in photos-r2<div class="bar"><div></div></div></div>
+    </aside>
+    <div class="main">
+      <div class="top"><div class="search"><i class="ti ti-search"></i>Search in photos-r2</div><span class="ic"><i class="ti ti-adjustments-horizontal"></i></span><span class="ic"><i class="ti ti-settings"></i></span><div class="av">S</div></div>
+      <div class="content">
+        <div class="h"><h2>Trips <i class="ti ti-chevron-right" style="font-size:18px;color:#5f6368"></i> Goa 2026</h2><div class="tools"><span class="ic"><i class="ti ti-list"></i></span><span class="ic"><i class="ti ti-info-circle"></i></span></div></div>
+        <div class="chips"><span class="btn s">Type <i class="ti ti-chevron-down"></i></span><span class="btn s">Modified <i class="ti ti-chevron-down"></i></span><span class="btn s">Shared <i class="ti ti-chevron-down"></i></span></div>
+        <div class="muted" style="font-size:14px;margin-bottom:10px">Folders</div>
+        <div class="folders"><div class="fold"><i class="ti ti-folder"></i><span>Beach</span></div><div class="fold"><i class="ti ti-folder"></i><span>Food</span></div><div class="fold"><i class="ti ti-folder"></i><span>Videos</span></div><div class="fold"><i class="ti ti-folder"></i><span>Raw</span></div></div>
+        <table>
+          <tr><th>Name</th><th>Owner</th><th>Modified</th><th>Size</th></tr>
+          <tr><td class="n"><span class="ft"><i class="ti ti-photo"></i></span>sunset-baga.jpg <span class="pill">Shared</span></td><td class="muted">me</td><td class="muted">Mar 14</td><td class="muted">4.2 MB</td></tr>
+          <tr><td class="n"><span class="ft" style="color:#d93025"><i class="ti ti-movie"></i></span>drone-fort.mp4</td><td class="muted">me</td><td class="muted">Mar 14</td><td class="muted">812 MB</td></tr>
+          <tr><td class="n"><span class="ft" style="color:#d93025"><i class="ti ti-file-type-pdf"></i></span>itinerary.pdf</td><td class="muted">Riya</td><td class="muted">Mar 4</td><td class="muted">220 KB</td></tr>
+          <tr><td class="n"><span class="ft" style="color:#5f6368"><i class="ti ti-file-zip"></i></span>raw-day1.zip</td><td class="muted">me</td><td class="muted">Mar 3</td><td class="muted">2.1 GB</td></tr>
+        </table>
+        <div class="up"><i class="ti ti-upload" style="color:#0b57d0"></i>Uploading drone-fort-2.mp4<div class="bar"><div></div></div>64%</div>
+      </div>
+    </div>
+  </div>
+  <p class="notes">Feels like: Google Drive. Instantly familiar to people leaving Drive or OneDrive, which is who you're building for. Risk: looks like a copy of Google rather than its own thing.</p>
+</section>
+
+<!-- 3 -->
+<section class="opt c3">
+  <div class="label"><b>3. Studio</b><span>Dense and dark-first, like Linear or Vercel: monochrome, mono numbers, keyboard shortcuts</span></div>
+  <div class="frame">
+    <aside class="side">
+      <div class="brand"><div class="logo"><i class="ti ti-bucket"></i></div>flexibuckets</div>
+      <div class="nav on"><i class="ti ti-folder"></i>Files<kbd>G F</kbd></div>
+      <div class="nav"><i class="ti ti-share"></i>Shared<kbd>G S</kbd></div>
+      <div class="nav"><i class="ti ti-upload"></i>Upload links</div>
+      <div class="nav"><i class="ti ti-users"></i>Teams</div>
+      <div class="nav"><i class="ti ti-trash"></i>Trash</div>
+      <div class="sec">Buckets</div>
+      <div class="nav"><i class="ti ti-point-filled" style="color:#a3e635"></i>photos-r2</div>
+      <div class="nav"><i class="ti ti-point-filled" style="color:#a3e635"></i>backups-b2</div>
+      <div class="nav"><i class="ti ti-settings"></i>Settings</div>
+      <div class="quota">38.2 GB · 12,408 objects<div class="bar"><div></div></div></div>
+    </aside>
+    <div class="main">
+      <div class="top"><div class="search"><i class="ti ti-search"></i>Search or jump to…<span style="margin-left:auto"><kbd>⌘K</kbd></span></div><span class="btn s"><i class="ti ti-folder-plus"></i>Folder</span><span class="btn p"><i class="ti ti-upload"></i>Upload</span><div class="av">SC</div></div>
+      <div class="content">
+        <div class="crumbs">photos-r2 / Trips / <span class="cur">Goa 2026</span></div>
+        <div class="h"><h2>4 folders · 4 files · 3.1 GB</h2><div class="tools"><span class="ic"><i class="ti ti-list"></i></span><span class="ic"><i class="ti ti-layout-grid"></i></span></div></div>
+        <table>
+          <tr><th>Name</th><th>Size</th><th>Type</th><th>Modified</th><th></th></tr>
+          <tr><td class="n"><span class="ft d"><i class="ti ti-folder"></i></span>Beach</td><td class="mono">—</td><td class="mono">folder</td><td class="mono">2026-03-14</td><td></td></tr>
+          <tr><td class="n"><span class="ft d"><i class="ti ti-folder"></i></span>Food</td><td class="mono">—</td><td class="mono">folder</td><td class="mono">2026-03-14</td><td></td></tr>
+          <tr><td class="n"><span class="ft d"><i class="ti ti-folder"></i></span>Videos</td><td class="mono">—</td><td class="mono">folder</td><td class="mono">2026-03-13</td><td></td></tr>
+          <tr class="sel"><td class="n"><span class="ft"><i class="ti ti-photo"></i></span>sunset-baga.jpg</td><td class="mono">4.2 MB</td><td class="mono">jpeg</td><td class="mono">2026-03-14</td><td><span class="pill">shared</span></td></tr>
+          <tr><td class="n"><span class="ft"><i class="ti ti-movie"></i></span>drone-fort.mp4</td><td class="mono">812 MB</td><td class="mono">mp4</td><td class="mono">2026-03-14</td><td></td></tr>
+          <tr><td class="n"><span class="ft"><i class="ti ti-file-text"></i></span>itinerary.pdf</td><td class="mono">220 KB</td><td class="mono">pdf</td><td class="mono">2026-03-04</td><td></td></tr>
+          <tr><td class="n"><span class="ft"><i class="ti ti-file-zip"></i></span>raw-day1.zip</td><td class="mono">2.1 GB</td><td class="mono">zip</td><td class="mono">2026-03-03</td><td></td></tr>
+        </table>
+        <div class="up"><i class="ti ti-arrow-up"></i>drone-fort-2.mp4<div class="bar"><div></div></div>64% · 18 MB/s · 0:41 left</div>
+      </div>
+    </div>
+  </div>
+  <p class="notes">Feels like: a developer tool. Fits self-hosters and power users, shows lots per screen, fast with a keyboard. Less inviting for family members you share a server with. Has a light mode too, but dark is the identity.</p>
+</section>
+
+<!-- 4 -->
+<section class="opt c4">
+  <div class="label"><b>4. Paper</b><span>Warm and personal: cream, terracotta, a serif for headings, roomy cards</span></div>
+  <div class="frame">
+    <aside class="side">
+      <div class="brand"><div class="logo"><i class="ti ti-bucket"></i></div>FlexiBuckets</div>
+      <div class="nav on"><i class="ti ti-folder"></i>Files</div>
+      <div class="nav"><i class="ti ti-share"></i>Shared</div>
+      <div class="nav"><i class="ti ti-upload"></i>Upload links</div>
+      <div class="nav"><i class="ti ti-users"></i>Teams</div>
+      <div class="nav"><i class="ti ti-trash"></i>Trash</div>
+      <div class="sec">Buckets</div>
+      <div class="nav"><i class="ti ti-box"></i>photos-r2</div>
+      <div class="nav"><i class="ti ti-box"></i>backups-b2</div>
+      <div class="nav"><i class="ti ti-settings"></i>Settings</div>
+      <div class="quota"><b>38 GB</b> in photos-r2<div class="bar"><div></div></div></div>
+    </aside>
+    <div class="main">
+      <div class="top"><div class="search"><i class="ti ti-search"></i>Find a file, folder or person</div><span class="btn s"><i class="ti ti-folder-plus"></i>New folder</span><span class="btn p"><i class="ti ti-upload"></i>Upload</span><div class="av">SC</div></div>
+      <div class="content">
+        <div class="greet">Goa 2026</div>
+        <div class="crumbs" style="margin-top:0">photos-r2 <i class="ti ti-chevron-right"></i> Trips <i class="ti ti-chevron-right"></i> Goa 2026</div>
+        <div class="folders"><div class="fold"><i class="ti ti-folder" style="color:#c8553d"></i><span>Beach</span><small>124 photos</small></div><div class="fold"><i class="ti ti-folder" style="color:#3f6b33"></i><span>Food</span><small>38 photos</small></div><div class="fold"><i class="ti ti-folder" style="color:#3a5590"></i><span>Videos</span><small>12 videos</small></div><div class="fold"><i class="ti ti-folder" style="color:#8a6410"></i><span>Raw</span><small>6 archives</small></div></div>
+        <div class="h"><h2>Files</h2><div class="tools"><span class="ic"><i class="ti ti-list"></i></span><span class="ic"><i class="ti ti-layout-grid"></i></span></div></div>
+        <div class="card"><table>
+          <tr><th>Name</th><th>Size</th><th>Modified</th><th></th></tr>
+          <tr><td class="n"><span class="ft t1"><i class="ti ti-photo"></i></span>sunset-baga.jpg</td><td class="muted">4.2 MB</td><td class="muted">2 days ago</td><td><span class="pill">Shared</span></td></tr>
+          <tr><td class="n"><span class="ft t3"><i class="ti ti-movie"></i></span>drone-fort.mp4</td><td class="muted">812 MB</td><td class="muted">2 days ago</td><td></td></tr>
+          <tr><td class="n"><span class="ft t2"><i class="ti ti-file-text"></i></span>itinerary.pdf</td><td class="muted">220 KB</td><td class="muted">Mar 4</td><td></td></tr>
+          <tr><td class="n"><span class="ft t4"><i class="ti ti-file-zip"></i></span>raw-day1.zip</td><td class="muted">2.1 GB</td><td class="muted">Mar 3</td><td></td></tr>
+        </table></div>
+        <div class="up"><i class="ti ti-upload" style="color:#c8553d"></i>Uploading drone-fort-2.mp4<div class="bar"><div></div></div>64%</div>
+      </div>
+    </div>
+  </div>
+  <p class="notes">Feels like: a personal or family space, closer to Notion or a photo app than a cloud console. Distinctive and friendly. Shows fewer files per screen, and the serif needs care to stay readable in dense tables.</p>
+</section>
+</body>
+</html>

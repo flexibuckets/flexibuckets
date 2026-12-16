@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     FlexiBuckets Self-Host Installer for Windows
@@ -38,9 +38,9 @@ function New-RandomSecret {
 # ─────────────────────────────────────────────────────────────
 function New-RandomPassword {
     param([int]$ByteLength = 24)
-    $raw = New-RandomSecret -ByteLength $ByteLength
-    # Strip non-alphanumeric chars so it's safe in URLs / connection strings
-    return ($raw -replace '[^a-zA-Z0-9]', '').Substring(0, 32)
+    $bytes = [byte[]]::new($ByteLength)
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    return [System.BitConverter]::ToString($bytes).Replace("-", "").ToLowerInvariant()
 }
 
 # ─────────────────────────────────────────────────────────────
@@ -195,7 +195,6 @@ function New-AppSecrets {
     Write-Host "`n[4/8] Generating secrets..." -ForegroundColor Cyan
 
     $secrets = @{
-        NextAuthSecret = New-RandomSecret -ByteLength 32
         EncryptionKey  = New-RandomSecret -ByteLength 32
     }
 
@@ -208,7 +207,6 @@ function New-AppSecrets {
 
     [System.IO.File]::WriteAllText($KEY_FILE, $keyContent, [System.Text.UTF8Encoding]::new($false))
 
-    Write-Host "  [OK] NEXTAUTH_SECRET generated" -ForegroundColor Green
     Write-Host "  [OK] ENCRYPTION_KEY generated" -ForegroundColor Green
     Write-Host "  [OK] Encryption key saved to: $KEY_FILE" -ForegroundColor Green
     Write-Host ""
@@ -221,46 +219,16 @@ function New-AppSecrets {
 }
 
 # ─────────────────────────────────────────────────────────────
-# 6. Fetch latest version
+# 6. Read image version
 # ─────────────────────────────────────────────────────────────
-function Get-LatestVersion {
-    Write-Host "`n[5/8] Fetching latest version..." -ForegroundColor Cyan
-
-    $version  = "latest"
-    $shaShort = "latest"
-
-    # Try to get version from version.txt
-    try {
-        $versionResponse = Invoke-RestMethod -Uri "https://raw.githubusercontent.com/flexibuckets/flexibuckets/main/version.txt" `
-            -TimeoutSec 10 -ErrorAction Stop
-        $fetchedVersion = ($versionResponse).Trim()
-        if (-not [string]::IsNullOrWhiteSpace($fetchedVersion)) {
-            $version = $fetchedVersion
-        }
-        Write-Host "  [OK] Latest version: $version" -ForegroundColor Green
+function Get-ImageVersion {
+    Write-Host "`n[5/8] Reading image version..." -ForegroundColor Cyan
+    $version = (Get-Content -LiteralPath (Join-Path $SCRIPT_DIR "version.txt") -Raw).Trim()
+    if ($version -notmatch '^2\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9.-]+)?$') {
+        throw "Expected a v2 image version in version.txt."
     }
-    catch {
-        Write-Host "  [!] Could not fetch version, using fallback: $version" -ForegroundColor Yellow
-    }
-
-    # Try to get latest commit SHA
-    try {
-        $commitResponse = Invoke-RestMethod -Uri "https://api.github.com/repos/flexibuckets/flexibuckets/commits/main" `
-            -TimeoutSec 10 -ErrorAction Stop
-        $fullSha = $commitResponse.sha
-        if (-not [string]::IsNullOrWhiteSpace($fullSha)) {
-            $shaShort = $fullSha.Substring(0, 7)
-        }
-        Write-Host "  [OK] Latest commit: $shaShort" -ForegroundColor Green
-    }
-    catch {
-        Write-Host "  [!] Could not fetch commit SHA, using fallback: $shaShort" -ForegroundColor Yellow
-    }
-
-    return @{
-        Version  = $version
-        ShaShort = $shaShort
-    }
+    Write-Host "  [OK] Version: $version" -ForegroundColor Green
+    return @{ Version = $version }
 }
 
 # ─────────────────────────────────────────────────────────────
@@ -275,13 +243,6 @@ function Write-EnvFile {
     )
 
     Write-Host "`n[6/8] Creating .env file..." -ForegroundColor Cyan
-
-    # Check for existing .env and back it up
-    if (Test-Path $ENV_FILE) {
-        $backupFile = "${ENV_FILE}.backup.$(Get-Date -Format 'yyyyMMdd-HHmmss')"
-        Copy-Item $ENV_FILE $backupFile
-        Write-Host "  [!] Existing .env backed up to: $(Split-Path -Leaf $backupFile)" -ForegroundColor Yellow
-    }
 
     $envLines = [System.Collections.Generic.List[string]]::new()
 
@@ -306,19 +267,11 @@ function Write-EnvFile {
     # Deployment
     $envLines.Add("# --- Deployment ---")
     $envLines.Add("DEPLOYMENT_MODE=local")
-    $envLines.Add("NODE_ENV=production")
-    $envLines.Add("")
-
-    # Auth
-    $envLines.Add("# --- Authentication ---")
-    $envLines.Add("NEXTAUTH_SECRET=$($Secrets.NextAuthSecret)")
-    $envLines.Add("NEXTAUTH_URL=http://localhost:${Port}")
-    $envLines.Add("AUTH_TRUST_HOST=true")
     $envLines.Add("")
 
     # App
     $envLines.Add("# --- Application ---")
-    $envLines.Add("NEXT_PUBLIC_APP_URL=http://localhost:${Port}")
+    $envLines.Add("PUBLIC_URL=http://localhost:${Port}")
     $envLines.Add("ENCRYPTION_KEY=$($Secrets.EncryptionKey)")
     $envLines.Add("APP_PORT=${Port}")
     $envLines.Add("")
@@ -326,7 +279,6 @@ function Write-EnvFile {
     # Version
     $envLines.Add("# --- Version ---")
     $envLines.Add("APP_VERSION=$($VersionInfo.Version)")
-    $envLines.Add("APP_SHA_SHORT=$($VersionInfo.ShaShort)")
     $envLines.Add("")
 
     # Docker Compose
@@ -349,112 +301,13 @@ function Write-EnvFile {
 # 8. Start services
 # ─────────────────────────────────────────────────────────────
 function Start-Services {
-    Write-Host "`n[7/8] Starting services..." -ForegroundColor Cyan
-
-    # Pull latest images first
-    Write-Host "  Pulling container images (this may take a few minutes)..." -ForegroundColor DarkGray
-    $pullResult = & docker compose -f $COMPOSE_FILE pull 2>&1
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "  [!] Image pull had warnings (continuing):" -ForegroundColor Yellow
-        Write-Host "      $pullResult" -ForegroundColor DarkGray
-    }
-
-    # Start containers
-    Write-Host "  Starting containers..." -ForegroundColor DarkGray
-    & docker compose -f $COMPOSE_FILE up -d 2>&1 | ForEach-Object {
-        Write-Host "      $_" -ForegroundColor DarkGray
-    }
-
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "  [FAIL] Failed to start services." -ForegroundColor Red
-        Write-Host "  Check Docker Desktop is running and try again." -ForegroundColor Yellow
-        Write-Host ""
-        Write-Host "  Debug with: docker compose -f $COMPOSE_FILE logs" -ForegroundColor Yellow
-        exit 1
-    }
-
-    # Wait for services to be ready
-    Write-Host "  Waiting for services to become healthy..." -ForegroundColor DarkGray
-    $maxWait = 60
-    $waited  = 0
-    while ($waited -lt $maxWait) {
-        $running = docker compose -f $COMPOSE_FILE ps --format json 2>$null | ConvertFrom-Json -ErrorAction SilentlyContinue
-        if ($running) {
-            $allUp = $true
-            foreach ($svc in $running) {
-                if ($svc.State -ne "running") { $allUp = $false; break }
-            }
-            if ($allUp) { break }
-        }
-        Start-Sleep -Seconds 2
-        $waited += 2
-        Write-Host "      Waiting... ($waited/$maxWait seconds)" -ForegroundColor DarkGray
-    }
-
-    if ($waited -ge $maxWait) {
-        Write-Host "  [!] Services may not be fully ready yet (timed out after ${maxWait}s)." -ForegroundColor Yellow
-        Write-Host "      Check status with: docker compose -f $COMPOSE_FILE ps" -ForegroundColor Yellow
-    }
-    else {
-        Write-Host "  [OK] All services are running" -ForegroundColor Green
-    }
+    Write-Host "Starting services and waiting for the app to become healthy..." -ForegroundColor Cyan
+    & docker compose -f $COMPOSE_FILE pull
+    if ($LASTEXITCODE -ne 0) { throw "Could not pull the container images." }
+    & docker compose -f $COMPOSE_FILE up -d --wait --wait-timeout 120
+    if ($LASTEXITCODE -ne 0) { throw "Services did not become healthy. Check docker compose -f $COMPOSE_FILE logs." }
+    Write-Host "The app has applied database migrations." -ForegroundColor Green
 }
-
-# ─────────────────────────────────────────────────────────────
-# 9. Run database migrations
-# ─────────────────────────────────────────────────────────────
-function Invoke-Migrations {
-    param([bool]$UseBundledDb)
-
-    Write-Host "`n[8/8] Running database migrations..." -ForegroundColor Cyan
-
-    # If bundled DB, wait for PostgreSQL to accept connections
-    if ($UseBundledDb) {
-        Write-Host "  Waiting for PostgreSQL to be ready..." -ForegroundColor DarkGray
-        $maxWait = 30
-        $waited  = 0
-        $dbReady = $false
-
-        while ($waited -lt $maxWait) {
-            & docker compose -f $COMPOSE_FILE exec -T db pg_isready -h localhost -U postgres 2>$null | Out-Null
-            if ($LASTEXITCODE -eq 0) {
-                $dbReady = $true
-                break
-            }
-            Start-Sleep -Seconds 1
-            $waited++
-            if ($waited % 5 -eq 0) {
-                Write-Host "      Waiting for database... ($waited/$maxWait seconds)" -ForegroundColor DarkGray
-            }
-        }
-
-        if (-not $dbReady) {
-            Write-Host "  [FAIL] PostgreSQL did not become ready within ${maxWait}s." -ForegroundColor Red
-            Write-Host "  Check logs with: docker compose -f $COMPOSE_FILE logs db" -ForegroundColor Yellow
-            exit 1
-        }
-
-        Write-Host "  [OK] PostgreSQL is ready" -ForegroundColor Green
-    }
-
-    # Run Prisma migrations
-    Write-Host "  Applying Prisma migrations..." -ForegroundColor DarkGray
-    & docker compose -f $COMPOSE_FILE exec -T app sh -c 'cd /app && TMPDIR=/tmp ./node_modules/.bin/prisma migrate deploy' 2>&1 | ForEach-Object {
-        Write-Host "      $_" -ForegroundColor DarkGray
-    }
-
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "  [!] Migration had issues. The app may still work if this is a fresh install." -ForegroundColor Yellow
-        Write-Host "      Check logs with: docker compose -f $COMPOSE_FILE logs app" -ForegroundColor Yellow
-    }
-    else {
-        Write-Host "  [OK] Database migrations applied successfully" -ForegroundColor Green
-    }
-}
-
-# ─────────────────────────────────────────────────────────────
-# 10. Print success summary
-# ─────────────────────────────────────────────────────────────
 function Show-Success {
     param([int]$Port)
 
@@ -489,6 +342,9 @@ function Show-Success {
 # Main
 # ─────────────────────────────────────────────────────────────
 function Main {
+    if ((Test-Path $ENV_FILE) -or (Test-Path $KEY_FILE)) {
+        throw "An installation configuration already exists. Follow the upgrade guide to preserve its key."
+    }
     # Ensure we're running from the repo root
     Push-Location $SCRIPT_DIR
 
@@ -498,12 +354,12 @@ function Main {
 
         $port       = Find-AvailablePort
         $dbConfig   = Get-DatabaseConfig -Port $port
+        $versionInfo = Get-ImageVersion
         $secrets    = New-AppSecrets
-        $versionInfo = Get-LatestVersion
 
         Write-EnvFile -DbConfig $dbConfig -Secrets $secrets -VersionInfo $versionInfo -Port $port
         Start-Services
-        Invoke-Migrations -UseBundledDb $dbConfig.UseBundledDb
+
         Show-Success -Port $port
     }
     catch {

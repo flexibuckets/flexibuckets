@@ -45,3 +45,14 @@ yarn.lock
 .VSCodeCounter
 ./src/lib/paddle.ts
 .openapi-gen
+# web UI
+web/node_modules/
+server/web/ui/dist/
+
+# playwright
+/web/test-results/
+/web/playwright-report/
+/site/node_modules/
+/site/.astro/
+/site/dist/
+/desktop/build/

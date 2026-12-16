@@ -1,0 +1,24 @@
+---
+title: Desktop backup
+description: Pair a desktop and copy local folders to your buckets.
+---
+
+Open **Settings → Devices** in the web app and generate a one-time pairing code. The code expires after ten minutes. Enter the server URL and code in FlexiBuckets Backup on your desktop.
+
+Choose a local folder, a writable bucket and an optional destination folder. The desktop watches for changes and periodically scans for missed changes. You can pause backups from the tray and set an upload speed limit or start on login in Preferences.
+
+## Watching progress
+
+The desktop app shows an overall progress bar: files and size done, upload speed and time left. The file being uploaded has its own bar. **Recent activity** lists each file once, and its status changes from *Uploading* to *Backed up*. While a backup runs, the tray tooltip shows the percentage and time left.
+
+The web app shows the same progress. In **Settings → Devices**, each device lists the local folder and destination it is backing up, the current file, what is left, the speed and the time left. While any of your devices is uploading, a *Backing up from…* banner appears at the top of every page and links to that list. A device that has not reported for 30 seconds is shown as *Not reporting*.
+
+Only you can see your own devices' progress, because it includes local folder paths. Instance admins can see other users' devices, but not their progress. The server keeps only the latest report in memory, so progress is not stored and is cleared when the server restarts.
+
+## What gets copied
+
+Backups are one-way. Removing a local file leaves the remote copy in place. A rename uploads the new path and keeps the old copy. Changes to an existing file replace its remote copy when permissions allow. Symbolic links are skipped.
+
+Instance admins can limit a device to selected buckets and folders. Bucket owners and team admins can set approved folders for the buckets they manage. Both restrictions apply to device writes. Revoke a device from **Settings → Devices** if it is lost or no longer used.
+
+Use HTTPS for the server and storage endpoints. Plain HTTP can be enabled explicitly for a trusted LAN. A presigned URL already issued to a device can remain valid until it expires after revocation.

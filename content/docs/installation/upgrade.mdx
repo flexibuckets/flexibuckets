@@ -1,0 +1,20 @@
+---
+title: Upgrade to v2
+description: Upgrade an existing v1 installation while preserving its database and encryption key.
+---
+
+Back up the current Compose files, environment and original encryption key securely before stopping the app. Stop writes and back up PostgreSQL. Keep a copy of the old image tag. The key is required to decrypt existing bucket credentials.
+
+Replace the Compose files with the v2 versions while retaining your database URL and volume. Set `APP_VERSION=2.0.0` and set `PUBLIC_URL` to the former `NEXT_PUBLIC_APP_URL`. The server runs migrations on startup.
+
+```bash
+docker compose pull app
+docker compose up -d --wait --wait-timeout 120
+docker compose logs --tail=100 app
+```
+
+Use `-f docker-compose.local.yml` for local mode and `--profile fullstack` for its bundled database. Sign in again and check a bucket, an old share link and an API key. Webhooks to private networks require `WEBHOOK_ALLOW_PRIVATE=true`.
+
+Server-mode Compose routes through Traefik. If you used the direct port 3000, configure a separate port mapping or switch to the HTTPS domain.
+
+To roll back, stop the app and restore the pre-upgrade database into a clean database alongside the old image, configuration and key. Never remove the database volume during an upgrade. See the [full upgrade guide](https://github.com/flexibuckets/flexibuckets/blob/main/docs/upgrade-v2.md) for backup and recovery details.

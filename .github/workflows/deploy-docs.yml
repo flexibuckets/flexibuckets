@@ -1,31 +1,33 @@
-name: Deploy Docs
+name: Build public site
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
-      - 'content/docs/**'
-      - 'src/app/docs/**'
-      - 'src/lib/source.ts'
-      - 'source.config.ts'
+      - "content/docs/**"
+      - "site/**"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build-check:
+  build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Install dependencies
-        run: bun install
-
-      - name: Verify docs build
-        run: bunx fumadocs-mdx
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.16"
+      - name: Build Astro and Starlight
+        working-directory: site
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flexibuckets-public-site
+          path: site/dist

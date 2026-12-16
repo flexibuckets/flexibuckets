@@ -1,26 +1,15 @@
 pipeline {
     agent any
-    tools{
-        nodejs '22.11'
-    }
     stages {
-        
-        stage('Install Bun') {
+        stage('Build image') {
             steps {
-               sh 'npm install -g bun'
+                sh 'docker build -t flexibuckets-v2:phase3-test --build-arg VERSION=2.0.0-test .'
             }
         }
-        stage ("git clone"){
-            steps{
-               git branch: 'main', url: 'https://github.com/flexibuckets/flexibuckets.git'
+        stage('Test upgrade') {
+            steps {
+                sh 'bash scripts/test/upgrade.sh'
             }
         }
-        stage ('Build'){
-            steps{
-            sh 'bun install'
-            sh 'bun run build'
-            }
-        }
-        
     }
 }

@@ -1,0 +1,38 @@
+# Coolify and Dokploy provide the reverse proxy and TLS.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: flexibuckets
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d flexibuckets"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    image: flexibuckets/flexibuckets:${APP_VERSION:-2.0.0}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?}@db:5432/flexibuckets
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?}
+      PUBLIC_URL: ${PUBLIC_URL:?}
+      DEPLOYMENT_MODE: local
+      TRUST_PROXY: "true"
+      PORT: "3000"
+    expose:
+      - "3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  postgres_data:
