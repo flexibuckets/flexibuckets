@@ -112,7 +112,7 @@ func TestLiveUploadsAgainstRealS3(t *testing.T) {
 	}
 	cipher, _ := crypto.NewCipher(base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	bkt := buckets.NewService(buckets.NewPGStore(pool), cipher, buckets.Options{Logger: quiet})
-	v, err := bkt.Create(ctx, buckets.Actor{UserID: "alice"}, buckets.Input{Bucket: conn.Bucket, Endpoint: s3URL, Region: "us-east-1", AccessKey: ak, SecretKey: sk})
+	v, _, err := bkt.Create(ctx, buckets.Actor{UserID: "alice"}, buckets.Input{Bucket: conn.Bucket, Endpoint: s3URL, Region: "us-east-1", AccessKey: ak, SecretKey: sk})
 	if err != nil {
 		t.Fatal(err)
 	}

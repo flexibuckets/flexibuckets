@@ -52,7 +52,7 @@ func TestStats(t *testing.T) {
 	cipher, _ := crypto.NewCipher(base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	bkt := buckets.NewService(buckets.NewPGStore(pool), cipher, buckets.Options{S3: okS3{}, Logger: quiet})
 	mk := func(user, name string) string {
-		v, err := bkt.Create(ctx, buckets.Actor{UserID: user}, buckets.Input{Bucket: name, Endpoint: "http://localhost:9",
+		v, _, err := bkt.Create(ctx, buckets.Actor{UserID: user}, buckets.Input{Bucket: name, Endpoint: "http://localhost:9",
 			Region: "us-east-1", AccessKey: "AKIA" + name, SecretKey: "s"})
 		if err != nil {
 			t.Fatal(err)

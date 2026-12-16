@@ -140,11 +140,11 @@ func TestPGStoreAndServiceAgainstRealDB(t *testing.T) {
 	alice := buckets.Actor{UserID: "alice", IP: "192.0.2.1"}
 	in := buckets.Input{Bucket: "fb-store", Endpoint: minioURL, Region: "us-east-1", Provider: "minio", AccessKey: testAK, SecretKey: testSK}
 
-	v, err := svc.Create(ctx, alice, in)
+	v, _, err := svc.Create(ctx, alice, in)
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if _, err := svc.Create(ctx, buckets.Actor{UserID: "bob"}, in); !errors.Is(err, buckets.ErrDuplicate) {
+	if _, _, err := svc.Create(ctx, buckets.Actor{UserID: "bob"}, in); !errors.Is(err, buckets.ErrDuplicate) {
 		t.Fatalf("duplicate across users: %v", err)
 	}
 

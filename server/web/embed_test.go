@@ -38,6 +38,11 @@ func TestSPAFallback(t *testing.T) {
 		if got := res.Header.Get("Content-Security-Policy"); got != cspValue {
 			t.Errorf("GET %s CSP = %q", p, got)
 		}
+		for _, part := range []string{"frame-src 'self' https: http:", "frame-ancestors 'none'"} {
+			if !strings.Contains(res.Header.Get("Content-Security-Policy"), part) {
+				t.Errorf("GET %s CSP lacks %q", p, part)
+			}
+		}
 		if got := res.Header.Get("Referrer-Policy"); got != "same-origin" {
 			t.Errorf("GET %s Referrer-Policy = %q", p, got)
 		}

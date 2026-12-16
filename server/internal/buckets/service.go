@@ -293,41 +293,44 @@ func (s *Service) Verify(ctx context.Context, in Input) error {
 }
 
 // Create verifies and stores a new connection owned by the actor.
-func (s *Service) Create(ctx context.Context, act Actor, in Input) (View, error) {
+func (s *Service) Create(ctx context.Context, act Actor, in Input) (View, CORSResult, error) {
 	in, err := in.normalise()
 	if err != nil {
-		return View{}, err
+		return View{}, CORSResult{}, err
 	}
 	n, err := s.store.CountOwned(ctx, act.UserID)
 	if err != nil {
-		return View{}, err
+		return View{}, CORSResult{}, err
 	}
 	if n >= s.limit {
-		return View{}, ErrLimit
+		return View{}, CORSResult{}, ErrLimit
 	}
 	if err := s.s3.Verify(ctx, in.conn()); err != nil {
-		return View{}, err
+		return View{}, CORSResult{}, err
 	}
 	c := Credential{ID: ids.New(), UserID: act.UserID, Bucket: in.Bucket, Region: in.Region, Provider: in.Provider, Endpoint: in.Endpoint}
 	if err := s.seal(&c, in.AccessKey, in.SecretKey); err != nil {
-		return View{}, err
+		return View{}, CORSResult{}, err
 	}
 	c, err = s.store.Insert(ctx, c)
 	if err != nil {
-		return View{}, err
+		return View{}, CORSResult{}, err
 	}
 	s.audit.Log(ctx, s.entry(act, "BUCKET_ADD", c, map[string]any{"endpoint": c.Endpoint, "region": c.Region, "provider": c.Provider}))
+	cors := CORSResult{Reason: noOriginsReason}
 	if s.corsOrigins != nil {
 		if origins := s.corsOrigins(); len(origins) > 0 {
-			// Best effort: the bucket is connected either way, and CORS can
-			// be set again from its settings.
-			if res := s.mergeCORS(ctx, c, origins, "bucket added"); res.Error != "" {
+			// The bucket is connected either way, and CORS can be set again
+			// from its settings, so a failure is reported, not returned.
+			res := s.mergeCORS(ctx, c, origins, "bucket added")
+			cors = CORSResult{Applied: res.Applied, Origins: res.Origins, Reason: res.Error}
+			if res.Error != "" && !res.Skipped {
 				s.log.Warn("could not set CORS on a new bucket", "bucket", c.Bucket, "err", res.Error)
 			}
 		}
 	}
 	owner := Access{Role: "owner", Permission: FullAccess}
-	return s.view(Row{Credential: c}, owner), nil
+	return s.view(Row{Credential: c}, owner), cors, nil
 }
 
 func (s *Service) seal(c *Credential, accessKey, secretKey string) error {
@@ -422,6 +425,8 @@ func (s *Service) Delete(ctx context.Context, act Actor, id string) error {
 
 // Providers whose S3 API has no PutBucketCors; CORS is set in their own console.
 var noCORSProviders = []string{"STORJ", "IDRIVE", "BACKBLAZE"}
+
+const noOriginsReason = "No address to allow yet. Set the instance domain or PUBLIC_URL."
 
 type CORSResult struct {
 	Applied bool     `json:"applied"`

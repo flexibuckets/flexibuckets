@@ -23,7 +23,7 @@ func TestSyncCORSAndNewBuckets(t *testing.T) {
 		CORSOrigins: func() []string { return origins }})
 	ctx := context.Background()
 	add := func(user, name, provider string) {
-		if _, err := svc.Create(ctx, buckets.Actor{UserID: user}, buckets.Input{Bucket: name, Endpoint: "http://s3.test", Region: "us-east-1",
+		if _, _, err := svc.Create(ctx, buckets.Actor{UserID: user}, buckets.Input{Bucket: name, Endpoint: "http://s3.test", Region: "us-east-1",
 			AccessKey: "AKIA" + name, SecretKey: "s", Provider: provider}); err != nil {
 			t.Fatal(err)
 		}

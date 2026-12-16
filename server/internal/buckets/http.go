@@ -77,12 +77,12 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	if !httpx.Decode(w, r, &in, maxBody) {
 		return
 	}
-	v, err := h.svc.Create(r.Context(), h.actor(r), in)
+	v, cors, err := h.svc.Create(r.Context(), h.actor(r), in)
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
-	httpx.JSON(w, http.StatusCreated, map[string]any{"bucket": v})
+	httpx.JSON(w, http.StatusCreated, map[string]any{"bucket": v, "cors": cors})
 }
 
 func (h *Handler) verify(w http.ResponseWriter, r *http.Request) {

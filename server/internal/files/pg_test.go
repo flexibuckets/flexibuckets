@@ -220,7 +220,7 @@ func newPG(t *testing.T, o files.Options) *pgEnv {
 	}
 	cipher, _ := crypto.NewCipher(base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	bkt := buckets.NewService(buckets.NewPGStore(pool), cipher, buckets.Options{S3: okBuckets{}, Logger: quiet})
-	v, err := bkt.Create(ctx, buckets.Actor{UserID: "alice"}, buckets.Input{Bucket: "photos", Endpoint: "http://localhost:9",
+	v, _, err := bkt.Create(ctx, buckets.Actor{UserID: "alice"}, buckets.Input{Bucket: "photos", Endpoint: "http://localhost:9",
 		Region: "us-east-1", AccessKey: "AKIAEXAMPLE1234", SecretKey: "secret"})
 	if err != nil {
 		t.Fatal(err)

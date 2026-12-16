@@ -17,7 +17,7 @@ var embedded embed.FS
 
 const cspValue = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
 	"img-src 'self' data: blob: https: http:; media-src 'self' blob: https: http:; " +
-	"connect-src 'self' https: http:; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+	"connect-src 'self' https: http:; font-src 'self'; frame-src 'self' https: http:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
 const notBuilt = `<!doctype html><meta charset="utf-8"><title>FlexiBuckets</title>
 <body style="font-family:system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem">
