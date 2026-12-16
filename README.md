@@ -32,6 +32,7 @@ Run the binary with `DATABASE_URL`, `ENCRYPTION_KEY` and `PUBLIC_URL` set. Migra
 ## More information
 
 - [Installation and configuration](content/docs/getting-started/quick-start.mdx)
+- [Coolify](content/docs/installation/coolify.mdx) and [Dokploy](content/docs/installation/dokploy.mdx) deployment guides
 - [Upgrade from v1](docs/upgrade-v2.md)
 - [Roadmap](docs/v2-plan.md)
 - [Desktop backup build and usage](desktop/README.md)

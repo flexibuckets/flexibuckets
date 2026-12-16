@@ -41,6 +41,8 @@ Coolify and Dokploy run their own Traefik and handle domains and certificates fo
 2. In FlexiBuckets, set the same domain in **Settings → Instance**, or set `PUBLIC_URL`, so links use it.
 3. Don't set `TRAEFIK_DYNAMIC_DIR`. FlexiBuckets then only stores the domain and never touches the platform's proxy.
 
+See the [Coolify installation guide](/docs/installation/coolify/) and [Dokploy installation guide](/docs/installation/dokploy/) for complete Compose setup steps.
+
 ## 3. Your own server or homelab
 
 Run FlexiBuckets with `DEPLOYMENT_MODE=local`, which leaves out the bundled Traefik, and put any reverse proxy in front. Then set the domain in **Settings → Instance**.

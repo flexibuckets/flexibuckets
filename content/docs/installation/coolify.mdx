@@ -1,0 +1,45 @@
+---
+title: Coolify
+description: Deploy FlexiBuckets and PostgreSQL behind Coolify's HTTPS proxy.
+---
+
+Use the repository's `docker-compose.platform.yml` with a Coolify Docker Compose application. Coolify routes HTTPS to the app on port 3000. PostgreSQL stays on the private Compose network.
+
+## Before you deploy
+
+Point your domain, such as `files.example.com`, at the Coolify server. Allow inbound ports 80 and 443 to reach its proxy. The published image workflow currently targets Linux AMD64.
+
+Generate a database password and an encryption key locally with OpenSSL.
+
+```bash
+openssl rand -hex 32
+openssl rand -base64 32
+```
+
+Save both securely. The hexadecimal password can be used directly in the database URL. Keep the encryption key with your database backups so stored bucket credentials remain readable.
+
+## Create the application
+
+1. In your Coolify project and environment, select **New**, choose the Git source, and select the repository and branch containing FlexiBuckets v2.
+2. Under **General**, select **Compose** as the build strategy. Set **Base Directory** to `/` and **Docker Compose Location** to `/docker-compose.platform.yml`. Save and review the loaded services.
+3. In **Environment Variables**, set the values below for runtime. Use the generated values for the two secrets and keep them out of Git.
+
+   | Variable | Value |
+   | --- | --- |
+   | `POSTGRES_PASSWORD` | The generated hexadecimal password |
+   | `ENCRYPTION_KEY` | The generated base64 key |
+   | `PUBLIC_URL` | `https://files.example.com` |
+   | `APP_VERSION` | A published image tag, such as `2.0.0` |
+
+4. In **Domains**, add a domain for the `app` service. Enter `https://files.example.com:3000` so Coolify routes to the container's port 3000. Use the same hostname as `PUBLIC_URL`. The public HTTPS address uses port 443.
+5. Select **Deploy** and check the deployment logs. Open `https://files.example.com` and create the first administrator account promptly.
+
+## Maintain the instance
+
+Connect a bucket and verify an upload. If uploads fail, check the bucket's CORS settings for the public origin. See [Custom Domain](/docs/configuration/custom-domain/) for details.
+
+Back up the PostgreSQL volume or take a database dump and keep the original `ENCRYPTION_KEY` securely. Changing `POSTGRES_PASSWORD` in the UI alone does not change the password in an existing database. To update the app, back up first, set `APP_VERSION` to the desired published tag, and redeploy. Migrations run at startup.
+
+This Compose file creates a new database volume. For an existing v1 installation, follow [Upgrade to v2](/docs/installation/upgrade/) and preserve the original database and key before switching deployment configuration.
+
+For platform controls, see [Coolify's Docker Compose guide](https://coolify.io/docs/docs/applications/builds/docker-compose).
