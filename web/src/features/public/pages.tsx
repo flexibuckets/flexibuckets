@@ -6,7 +6,7 @@ import type { Upload } from "@/api/uploads";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/ui/logo";
 import { putWithProgress } from "@/features/uploads/xhr";
-import { formatBytes } from "@/lib/format";
+import { formatBytes, formatDuration } from "@/lib/format";
 
 type PublicFile = { id: string; name: string; size: number; type: string };
 type PublicFolder = { id: string; name: string; items: number };
@@ -75,13 +75,13 @@ export function PublicSharePage({ token }: { token: string }) {
 }
 
 /** Upload directly to the signed S3 URLs, then ask the server to record the file. */
-export async function uploadPublicFile(token: string, file: File, progress: (percent: number) => void) {
+export async function uploadPublicFile(token: string, file: File, progress: (loaded: number) => void) {
   const base = `upload-links/${encodeURIComponent(token)}/uploads`;
   const { upload } = await publicApi<{ upload: Upload }>(base, "POST", { name: file.name, size: file.size, type: file.type || "application/octet-stream" });
   const target = `${base}/${encodeURIComponent(upload.id)}`;
   try {
     if (upload.mode === "single" && upload.url) {
-      await putWithProgress(upload.url, file, { contentType: file.type || "application/octet-stream", onProgress: (n) => progress(file.size ? Math.round(n * 100 / file.size) : 100) });
+      await putWithProgress(upload.url, file, { contentType: file.type || "application/octet-stream", onProgress: (n) => progress(Math.min(file.size, n)) });
     } else if (upload.mode === "multipart" && upload.partSize && upload.partCount) {
       const urls = new Map((upload.parts ?? []).map((p) => [p.number, p.url]));
       let sent = 0;
@@ -93,39 +93,100 @@ export async function uploadPublicFile(token: string, file: File, progress: (per
         const url = urls.get(n);
         if (!url) throw new Error("The server did not provide an upload URL.");
         const part = file.slice((n - 1) * upload.partSize, n * upload.partSize);
-        await putWithProgress(url, part, { onProgress: (bytes) => progress(Math.round((sent + bytes) * 100 / file.size)) });
+        await putWithProgress(url, part, { onProgress: (bytes) => progress(Math.min(file.size, sent + Math.min(bytes, part.size))) });
         sent += part.size;
       }
     } else throw new Error("The server did not provide an upload URL.");
     await publicApi(`${target}/complete`, "POST");
-    progress(100);
+    progress(file.size);
   } catch (error) {
     try { await publicApi(target, "DELETE"); } catch { /* The server expires abandoned uploads. */ }
     throw error;
   }
 }
 
+const SPEED_WINDOW_MS = 5000;
+
+/** Moving-average speed over the last few seconds, from (time, bytes) samples. */
+class SpeedMeter {
+  private samples: { t: number; bytes: number }[] = [];
+  add(bytes: number, now = Date.now()) {
+    this.samples.push({ t: now, bytes });
+    while (this.samples.length > 2 && now - this.samples[1].t >= SPEED_WINDOW_MS) this.samples.shift();
+  }
+  /** Bytes per second, 0 when there is not enough data. */
+  speed(): number {
+    const first = this.samples[0];
+    const last = this.samples[this.samples.length - 1];
+    if (!first || last.t <= first.t) return 0;
+    return Math.max(0, last.bytes - first.bytes) * 1000 / (last.t - first.t);
+  }
+}
+
+type RowState = { name: string; size: number; status: "waiting" | "uploading" | "done" | "failed"; loaded: number; speed: number; error?: string };
+
+function rowText(r: RowState): string {
+  const pct = r.size > 0 ? Math.min(100, Math.floor(r.loaded * 100 / r.size)) : 0;
+  if (r.status === "waiting") return "Waiting";
+  if (r.status === "done") return "Uploaded";
+  if (r.status === "failed") return `Couldn't upload: ${r.error}`;
+  return r.speed > 0 ? `${pct}% · ${formatBytes(r.speed)}/s · ${formatDuration(Math.ceil((r.size - r.loaded) / r.speed))} left` : `${pct}%`;
+}
+
+function Bar({ label, value }: { label: string; value: number }) {
+  return <div role="progressbar" aria-label={label} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100} className="h-1 overflow-hidden rounded-full bg-line">
+    <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${value}%` }} />
+  </div>;
+}
+
+function summaryText(rows: RowState[], speed: number, busy: boolean): string {
+  const total = rows.reduce((n, r) => n + r.size, 0);
+  const sent = rows.reduce((n, r) => n + (r.status === "done" ? r.size : r.loaded), 0);
+  const done = rows.filter((r) => r.status === "done").length;
+  if (!busy) return done === rows.length ? `${done} ${done === 1 ? "file" : "files"} uploaded` : `${done} of ${rows.length} ${rows.length === 1 ? "file" : "files"} uploaded`;
+  const current = Math.min(rows.length, rows.findIndex((r) => r.status === "waiting") === -1 ? rows.length : rows.findIndex((r) => r.status === "waiting"));
+  const eta = speed > 0 ? ` · ${formatDuration(Math.ceil((total - sent) / speed))} left` : "";
+  return `Uploading ${current} of ${rows.length} ${rows.length === 1 ? "file" : "files"} · ${formatBytes(sent)} of ${formatBytes(total)}${eta}`;
+}
+
 export function PublicUploadPage({ token }: { token: string }) {
   const link = useQuery({ queryKey: ["public-upload", token], queryFn: () => publicApi<{ uploadLink: UploadLink }>(`upload-links/${encodeURIComponent(token)}`), retry: false });
   const [busy, setBusy] = useState(false);
-  const [messages, setMessages] = useState<string[]>([]);
-  const [progress, setProgress] = useState(0);
+  const [rows, setRows] = useState<RowState[]>([]);
+  const [overallSpeed, setOverallSpeed] = useState(0);
   async function send(files: FileList | null) {
     if (!files?.length || busy) return;
+    const chosen = Array.from(files);
     setBusy(true);
-    setMessages([]);
-    for (const file of Array.from(files)) {
-      setProgress(0);
+    setOverallSpeed(0);
+    setRows(chosen.map((f) => ({ name: f.name, size: f.size, status: "waiting", loaded: 0, speed: 0 })));
+    const update = (i: number, patch: Partial<RowState>) => setRows((all) => all.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+    const overall = new SpeedMeter();
+    let finished = 0;
+    overall.add(0);
+    for (const [i, file] of chosen.entries()) {
+      const meter = new SpeedMeter();
+      meter.add(0);
+      update(i, { status: "uploading" });
       try {
-        await uploadPublicFile(token, file, setProgress);
-        setMessages((m) => [...m, `${file.name} uploaded`]);
+        await uploadPublicFile(token, file, (loaded) => {
+          meter.add(loaded);
+          overall.add(finished + loaded);
+          setOverallSpeed(overall.speed());
+          update(i, { loaded, speed: meter.speed() });
+        });
+        update(i, { status: "done", loaded: file.size, speed: 0 });
       } catch (e) {
-        setMessages((m) => [...m, `${file.name} couldn’t be uploaded: ${e instanceof Error ? e.message : "Upload failed"}`]);
+        update(i, { status: "failed", speed: 0, error: e instanceof Error ? e.message : "Upload failed" });
       }
+      finished += file.size;
     }
+    setOverallSpeed(0);
     setBusy(false);
     void link.refetch();
   }
+  const total = rows.reduce((n, r) => n + r.size, 0);
+  const sent = rows.reduce((n, r) => n + (r.status === "done" ? r.size : r.loaded), 0);
   return <PublicLayout>
     <h1 className="mb-4 font-serif text-3xl">Upload files</h1>
     {link.isPending ? <p>Opening link…</p> : link.isError ? <Failure error={link.error} /> : <>
@@ -135,8 +196,17 @@ export function PublicUploadPage({ token }: { token: string }) {
       <label className="mt-5 block text-sm font-bold">Choose files
         <input className="mt-2 block" type="file" multiple disabled={busy} onChange={(e) => { void send(e.target.files); e.target.value = ""; }} />
       </label>
-      {busy && <p role="status" className="mt-3">Uploading {progress}%</p>}
-      <ul aria-live="polite" className="mt-4 space-y-1 text-sm">{messages.map((m, i) => <li key={i}>{m}</li>)}</ul>
+      {rows.length > 0 && <div className="mt-4 grid gap-1.5">
+        <p role="status" className="text-sm font-semibold">{summaryText(rows, overallSpeed, busy)}</p>
+        <Bar label="Overall progress" value={total > 0 ? Math.min(100, sent * 100 / total) : busy ? 0 : 100} />
+      </div>}
+      <ul aria-live="polite" className="mt-4 divide-y divide-line text-sm">
+        {rows.map((r, i) => <li key={i} className="grid gap-1.5 py-2.5">
+          <p className="min-w-0 truncate font-semibold" title={r.name}>{r.name}</p>
+          {r.status !== "failed" && <Bar label={`${r.name} progress`} value={r.status === "done" ? 100 : r.size > 0 ? Math.min(100, r.loaded * 100 / r.size) : 0} />}
+          <p className={`font-mono text-xs ${r.status === "failed" ? "text-danger" : "text-muted"}`}>{rowText(r)}</p>
+        </li>)}
+      </ul>
     </>}
   </PublicLayout>;
 }
