@@ -2,67 +2,45 @@ name: Build and Push Docker Image
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-main
+  cancel-in-progress: false
 
 jobs:
-  build:
+  checks:
+    uses: ./.github/workflows/pr-build-check.yml
+    with:
+      export-image: true
+
+  desktop:
+    uses: ./.github/workflows/desktop.yml
+
+  publish:
+    needs: [checks, desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      # 1. Checkout code with shallow clone
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
-          fetch-depth: 1
-
-      # 2. Get short SHA for tagging
-      - name: Get short SHA
-        id: vars
-        run: echo "sha_short=$(git rev-parse --short=6 HEAD)" >> $GITHUB_ENV
-
-      # 3. Read version from version.txt
-      - name: Read version
-        id: version
-        run: |
-          VERSION=$(cat version.txt | tr -d '[:space:]')
-          echo "version=$VERSION" >> $GITHUB_ENV
-          echo "Version: $VERSION"
-
-      # 4. Set up Docker Buildx
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      # 5. Login to DockerHub
-      - name: Login to DockerHub
-        uses: docker/login-action@v3
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: tested-image-${{ github.sha }}
+          path: ${{ runner.temp }}
+      - name: Load the image that passed the upgrade test
+        run: docker load --input "$RUNNER_TEMP/image.tar"
+      - uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      # 6. Build and Push Docker image with caching
-      - name: Build and Push
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          build-args: |
-            VERSION=${{ env.version }}
-          push: true
-          tags: |
-            flexibuckets/flexibuckets:${{ env.sha_short }}
-            flexibuckets/flexibuckets:${{ env.version }}
-            flexibuckets/flexibuckets:latest
-          platforms: linux/amd64
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      # 7. Create GitHub Release
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ env.version }}
-          name: v${{ env.version }}
-          generate_release_notes: true
-          make_latest: true
-          token: ${{ secrets.GH_TOKEN }}
+      - name: Publish Docker tags and GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release/publish.sh

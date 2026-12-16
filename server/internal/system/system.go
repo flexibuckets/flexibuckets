@@ -137,8 +137,8 @@ type Release struct {
 }
 
 func (h *Handler) howTo() string {
-	return "Back up the database, then: with the install script, run `docker compose pull && docker compose up -d` in the install folder; " +
-		"on Coolify or Dokploy, redeploy with the new image tag. The database is migrated when the new version starts."
+	return "Back up the database and encryption key. Set APP_VERSION to the new version without the leading v in .env or your deployment settings. " +
+		"Run docker compose pull app && docker compose up -d app in the install folder, or redeploy on Coolify or Dokploy. Migrations run at startup."
 }
 
 func (h *Handler) updates(w http.ResponseWriter, r *http.Request) {

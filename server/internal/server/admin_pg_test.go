@@ -51,7 +51,7 @@ func TestAdminRoutes(t *testing.T) {
 	var ghCalls atomic.Int32
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ghCalls.Add(1)
-		_, _ = io.WriteString(w, `{"tag_name":"v2.1.0","body":"notes","published_at":"2026-12-01T00:00:00Z","html_url":"https://example.com/r"}`)
+		_, _ = io.WriteString(w, `{"tag_name":"v2.0.01","body":"notes","published_at":"2026-12-01T00:00:00Z","html_url":"https://example.com/r"}`)
 	}))
 	defer gh.Close()
 
@@ -143,8 +143,11 @@ func TestAdminRoutes(t *testing.T) {
 	// Updates: newer release found, then cached.
 	rel := want(do(ann, "GET", "/api/v2/admin/updates", ""), 200)["release"].(map[string]any)
 	want(do(ann, "GET", "/api/v2/admin/updates?force=1", ""), 200) // forced within a minute: still cached
-	if rel["updateAvailable"] != true || rel["latestVersion"] != "2.1.0" || ghCalls.Load() != 1 {
+	if rel["updateAvailable"] != true || rel["latestVersion"] != "2.0.01" || ghCalls.Load() != 1 {
 		t.Fatalf("release = %v (calls %d)", rel, ghCalls.Load())
+	}
+	if how, _ := rel["howToUpdate"].(string); !strings.Contains(how, "APP_VERSION") {
+		t.Fatalf("missing pinned version instructions: %q", how)
 	}
 	want(do(ben, "GET", "/api/v2/admin/updates", ""), 403)
 
