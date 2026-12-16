@@ -1,8 +1,12 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	backup "github.com/flexibuckets/flexibuckets/server/internal/sync/client"
 )
@@ -89,5 +93,42 @@ func TestProgressLabel(t *testing.T) {
 		if got := formatETA(secs); got != want {
 			t.Errorf("formatETA(%d) = %q, want %q", secs, got, want)
 		}
+	}
+}
+
+func TestReportRateLimitedRetriedOnce(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	api, err := backup.NewAPI(srv.URL, "fbdev_test", false, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := reportInterval
+	reportInterval = 10 * time.Millisecond
+	defer func() { reportInterval = old }()
+	d := &Desktop{lastReportLog: time.Now()}
+	d.setProgress(api, backup.Progress{State: "idle"})
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		d.reportMu.Lock()
+		busy := d.reporting
+		d.reportMu.Unlock()
+		if !busy {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("reporter did not stop retrying")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if n := calls.Load(); n != 2 {
+		t.Fatalf("requests = %d, want 2 (one retry)", n)
+	}
+	if d.currentProgress().State != "idle" {
+		t.Fatal("progress not recorded")
 	}
 }

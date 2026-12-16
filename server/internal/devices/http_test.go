@@ -1,6 +1,7 @@
 package devices
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -151,10 +152,35 @@ func TestDecodeProgress(t *testing.T) {
 	if !ok || p.State != "uploading" || p.File != "a.txt" || p.FilesTotal != 2 {
 		t.Fatalf("decode = %+v %v (%d)", p, ok, w.Code)
 	}
-	big := `{"state":"idle","localPath":"` + strings.Repeat("a", 8<<10) + `"}`
+	// Every field is valid (1024 runes, 2048 bytes each), so only the size
+	// limit can reject the larger body.
+	long := strings.Repeat("é", 1024)
+	fields := func(names ...string) string {
+		b := `{"state":"uploading"`
+		for _, n := range names {
+			b += `,"` + n + `":"` + long + `"`
+		}
+		return b + "}"
+	}
+	under := fields("mappingId", "localPath", "bucketId")
+	if len(under) >= progressMaxBody {
+		t.Fatalf("under-limit body is %d bytes", len(under))
+	}
 	w = httptest.NewRecorder()
-	if _, ok = decodeProgress(w, req(big)); ok || w.Code < 400 {
-		t.Fatalf("oversized body accepted: %d", w.Code)
+	if p, ok = decodeProgress(w, req(under)); !ok || p.LocalPath != long {
+		t.Fatalf("valid %d-byte body rejected: %d", len(under), w.Code)
+	}
+	over := fields("mappingId", "localPath", "bucketId", "prefix", "file")
+	if len(over) <= progressMaxBody {
+		t.Fatalf("over-limit body is only %d bytes", len(over))
+	}
+	var check ProgressReport
+	if err := json.Unmarshal([]byte(over), &check); err != nil || validateProgress(check) != nil {
+		t.Fatalf("over-limit body is not otherwise valid: %v %v", err, validateProgress(check))
+	}
+	w = httptest.NewRecorder()
+	if _, ok = decodeProgress(w, req(over)); ok || w.Code != http.StatusBadRequest {
+		t.Fatalf("%d-byte body accepted: ok=%v code=%d", len(over), ok, w.Code)
 	}
 	for _, body := range []string{`{"state":"bogus"}`, `{"state":"idle","bytesDone":-5}`, `{"state":"idle","updatedAt":"2026-01-01T00:00:00Z"}`, `{"state":"idle","stale":true}`} {
 		w = httptest.NewRecorder()

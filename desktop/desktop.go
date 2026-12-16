@@ -48,8 +48,9 @@ type Desktop struct {
 }
 
 type pendingReport struct {
-	api *backup.API
-	p   backup.Progress
+	api     *backup.API
+	p       backup.Progress
+	retried bool // a rate-limited report is retried once, then dropped
 }
 type Snapshot struct {
 	Server    string           `json:"server"`
@@ -192,15 +193,16 @@ func (d *Desktop) setProgress(api *backup.API, p backup.Progress) {
 	d.reportMu.Lock()
 	defer d.reportMu.Unlock()
 	if d.reporting {
-		d.pending = &pendingReport{api, p}
+		d.pending = &pendingReport{api: api, p: p}
 		return
 	}
 	d.reporting = true
-	go d.sendReports(pendingReport{api, p})
+	go d.sendReports(pendingReport{api: api, p: p})
 }
 
-// The server accepts one report per second per device.
-const reportInterval = 1250 * time.Millisecond
+// Reports are spaced about 3 s apart: each one also updates the device's
+// last-seen time in the database, and the server refuses more than 1 per second.
+var reportInterval = 3 * time.Second
 
 // sendReports sends r, then any report that arrived meanwhile, keeping only
 // the latest so the final state (for example idle or paused) is not lost.
@@ -218,8 +220,11 @@ func (d *Desktop) sendReports(r pendingReport) {
 		d.reportMu.Lock()
 		d.lastReport = time.Now()
 		var apiErr *backup.APIError
-		if errors.As(err, &apiErr) && apiErr.Status == 429 && d.pending == nil {
-			d.pending = &r
+		if errors.As(err, &apiErr) && apiErr.Status == 429 {
+			if d.pending == nil && !r.retried {
+				r.retried = true
+				d.pending = &r
+			}
 		} else if err != nil && time.Since(d.lastReportLog) > time.Minute {
 			d.lastReportLog = time.Now()
 			log.Printf("progress report failed: %v", err)
