@@ -192,12 +192,12 @@ describe("shell", () => {
     await waitFor(() => expect(queryClient.getQueryData(["marker"])).toBeUndefined());
   });
 
-  it("disables the later-slice nav items with a Coming soon title", async () => {
+  it("links to the sharing and management screens", async () => {
     mockApi({ user: alice });
     setup("/");
     const shared = await screen.findByRole("link", { name: "Shared" });
-    expect(shared).toHaveAttribute("aria-disabled", "true");
-    expect(shared).toHaveAttribute("title", "Coming soon");
+    expect(shared).toHaveAttribute("href", "/shared");
+    expect(await screen.findByRole("link", { name: "Settings" })).toHaveAttribute("aria-disabled", "true");
   });
 });
 

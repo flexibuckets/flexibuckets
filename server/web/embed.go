@@ -47,12 +47,16 @@ func HandlerFS(fsys fs.FS) http.Handler {
 		hd := w.Header()
 		hd.Set("Content-Security-Policy", cspValue)
 		hd.Set("Referrer-Policy", "same-origin")
+		p := path.Clean("/" + r.URL.Path)
+		if strings.HasPrefix(p, "/s/") || strings.HasPrefix(p, "/u/") {
+			hd.Set("Referrer-Policy", "no-referrer")
+			hd.Set("X-Robots-Tag", "noindex, nofollow")
+		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			hd.Set("Allow", "GET, HEAD")
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		p := path.Clean("/" + r.URL.Path)
 		if to, ok := redirectFor(r.URL.Path); ok {
 			http.Redirect(w, r, to, http.StatusMovedPermanently)
 			return

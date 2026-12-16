@@ -1,4 +1,4 @@
-import { Download, FolderInput, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Download, FolderInput, MoreHorizontal, Pencil, Share2, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { itemId, itemName, startDownload, useItemActions, useItemPermissions, type Item } from "./actions";
 import { MoveDialog } from "./move-dialog";
 import { RenameDialog } from "./rename-dialog";
+import { ShareDialog } from "@/features/shares/share";
 
 type Props = { bucketId: string; item: Item; className?: string };
 
@@ -22,7 +23,7 @@ type Props = { bucketId: string; item: Item; className?: string };
 export function ItemMenu({ bucketId, item, className }: Props) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const [dialog, setDialog] = useState<"rename" | "move" | null>(null);
+  const [dialog, setDialog] = useState<"rename" | "move" | "share" | null>(null);
   const can = useItemPermissions(bucketId, [item]);
   const actions = useItemActions(bucketId);
 
@@ -67,6 +68,7 @@ export function ItemMenu({ bucketId, item, className }: Props) {
           </DropdownMenuItem>
           {can.write ? (
             <>
+              <DropdownMenuItem onSelect={() => setDialog("share")}><Share2 className="h-4 w-4" />Share</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setDialog("rename")}>
                 <Pencil aria-hidden="true" className="h-4 w-4" />
                 Rename
@@ -96,6 +98,8 @@ export function ItemMenu({ bucketId, item, className }: Props) {
           onRename={(n) => actions.rename(item, n)}
         />
       ) : null}
+      {dialog === "share" && <ShareDialog kind={item.kind} id={itemId(item)} name={name}
+        hasShare={!!(item.kind === "file" ? item.file.share : item.folder.share)} close={() => setDialog(null)} />}
       {dialog === "move" ? (
         <MoveDialog
           bucketId={bucketId}

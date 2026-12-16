@@ -67,6 +67,17 @@ func TestSPAFallback(t *testing.T) {
 	}
 }
 
+func TestPublicPagesProtectReferrers(t *testing.T) {
+	h := HandlerFS(testFS())
+	for _, p := range []string{"/s/secret", "/u/secret"} {
+		res, body := do(h, "GET", p)
+		if res.StatusCode != 200 || body != "<html>app</html>" ||
+			res.Header.Get("Referrer-Policy") != "no-referrer" || res.Header.Get("X-Robots-Tag") != "noindex, nofollow" {
+			t.Errorf("GET %s = %d %v %q", p, res.StatusCode, res.Header, body)
+		}
+	}
+}
+
 func TestNotBuilt(t *testing.T) {
 	h := HandlerFS(fstest.MapFS{})
 	res, body := do(h, "GET", "/")

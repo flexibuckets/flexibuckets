@@ -25,7 +25,9 @@ export function SigninScreen({ setup, next }: { setup: SetupState; next?: string
       const user = await login(email.trim(), password);
       queryClient.setQueryData(queryKeys.me, user);
       // safeNext guarantees a same-site path; navigate by href keeps its query string.
-      await navigate({ href: safeNext(next) });
+      const destination = safeNext(next);
+      if (destination === "/") await navigate({ to: "/" });
+      else await navigate({ href: destination });
     },
   );
 

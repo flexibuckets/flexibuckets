@@ -24,6 +24,9 @@ import { FileBrowser, validateBrowserSearch } from "@/features/files/browser";
 import { SearchPage, validateSearch } from "@/features/files/search-page";
 import { Home, NotFound } from "@/features/home/home";
 import { TrashPage } from "@/features/trash/trash-page";
+import { PublicSharePage, PublicUploadPage } from "@/features/public/pages";
+import { SharedPage } from "@/features/shares/share";
+import { UploadLinksPage } from "@/features/manage/links";
 
 export type RouterContext = { queryClient: QueryClient };
 
@@ -133,7 +136,8 @@ const trashRoute = createRoute({
   },
 });
 const notFoundRoute = createRoute({ getParentRoute: () => appLayout, path: "$", component: NotFound });
-
+const sharedRoute = createRoute({ getParentRoute: () => appLayout, path: "/shared", component: SharedPage });
+const linksRoute = createRoute({ getParentRoute: () => appLayout, path: "/upload-links", component: UploadLinksPage });
 const setupRoute = createRoute({
   getParentRoute: () => publicLayout,
   path: "/setup",
@@ -186,9 +190,26 @@ const resetRoute = createRoute({
   component: ResetScreen,
 });
 
+const publicShareRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/s/$token",
+  component: function PublicShare() {
+    return <PublicSharePage token={publicShareRoute.useParams().token} />;
+  },
+});
+const publicUploadRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/u/$token",
+  component: function PublicUpload() {
+    return <PublicUploadPage token={publicUploadRoute.useParams().token} />;
+  },
+});
+
 const routeTree = rootRoute.addChildren([
+  publicShareRoute,
+  publicUploadRoute,
   publicLayout.addChildren([setupRoute, signinRoute, registerRoute, forgotRoute, resetRoute]),
-  appLayout.addChildren([homeRoute, bucketRoute, bucketSearchRoute, bucketTrashRoute, trashRoute, notFoundRoute]),
+  appLayout.addChildren([homeRoute, bucketRoute, bucketSearchRoute, bucketTrashRoute, trashRoute, sharedRoute, linksRoute, notFoundRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

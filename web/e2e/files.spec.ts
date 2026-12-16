@@ -4,7 +4,7 @@ async function openActions(page: Page, name: string) {
   await page.getByRole("button", { name: `Actions for ${name}` }).click();
 }
 
-test("buckets, uploads, file actions, preview, trash and search", async ({ page }) => {
+test("buckets, uploads, file actions, preview, trash, search and public links", async ({ page, browser }) => {
   test.setTimeout(120_000);
   const problems: string[] = [];
   page.on("console", (message) => {
@@ -134,5 +134,28 @@ test("buckets, uploads, file actions, preview, trash and search", async ({ page 
   await expect(page.getByRole("link", { name: "d.txt" })).toBeVisible();
   await page.getByRole("link", { name: /b 1 item/ }).click();
   await expect(page.getByRole("link", { name: "c.txt" })).toBeVisible();
+  await openActions(page, "c.txt");
+  await page.getByRole("menuitem", { name: "Share" }).click();
+  const share = page.getByRole("dialog");
+  await share.getByRole("button", { name: "Create link" }).click();
+  const shareUrl = await share.getByLabel("Share link").inputValue();
+  await page.keyboard.press("Escape");
+  const guest = await browser.newContext();
+  try {
+    const publicPage = await guest.newPage();
+    await publicPage.goto(shareUrl);
+    await expect(publicPage.getByRole("heading", { name: "c.txt" })).toBeVisible();
+    const downloadUrl = await publicPage.getByRole("link", { name: "Download file" }).getAttribute("href");
+    const downloaded = await guest.request.get(new URL(downloadUrl!, shareUrl).href);
+    expect(await downloaded.text()).toBe("test");
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Upload links" }).click();
+    await page.getByRole("button", { name: "Create link" }).click();
+    const uploadUrl = await page.getByRole("link", { name: /\/u\// }).getAttribute("href");
+    await publicPage.goto(uploadUrl!);
+    await publicPage.getByLabel("Choose files").setInputFiles({ name: "guest.txt", mimeType: "text/plain", buffer: Buffer.from("guest upload") });
+    await expect(publicPage.getByText("guest.txt uploaded")).toBeVisible({ timeout: 60_000 });
+  } finally {
+    await guest.close();
+  }
   expect(problems).toEqual([]);
 });
