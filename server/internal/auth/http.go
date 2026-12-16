@@ -26,6 +26,7 @@ const (
 type Principal struct {
 	User   User
 	Method Method
+	Key    APIKey // set when Method is MethodAPIKey
 }
 
 type ctxKey struct{}
@@ -190,15 +191,19 @@ func (h *Handler) Authenticate(next http.Handler) http.Handler {
 			key, hasKey = strings.TrimSpace(k), true
 		}
 		if hasKey {
-			u, err := h.svc.UserForAPIKey(ctx, key)
+			u, k, err := h.svc.UserForAPIKey(ctx, key)
 			if errors.Is(err, ErrNotFound) {
-				httpx.Error(w, http.StatusUnauthorized, "Invalid API key")
+				httpx.Error(w, http.StatusUnauthorized, "Invalid or expired API key")
 				return
 			} else if err != nil {
 				h.serverError(w, err)
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, ctxKey{}, Principal{User: u, Method: MethodAPIKey})))
+			if k.ReadOnly && !isSafeMethod(r.Method) {
+				httpx.ErrorCode(w, http.StatusForbidden, "read_only_key", "This API key can only read.")
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, ctxKey{}, Principal{User: u, Method: MethodAPIKey, Key: k})))
 			return
 		}
 		if c, err := r.Cookie(CookieName); err == nil && c.Value != "" {
@@ -230,6 +235,18 @@ func (h *Handler) RequireUser(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// RequireSession is RequireUser for signed-in people only: API keys are
+// refused, so a leaked key can't mint more keys or change the account.
+func (h *Handler) RequireSession(next http.Handler) http.Handler {
+	return h.RequireUser(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p, _ := FromContext(r.Context()); p.Method != MethodSession {
+			httpx.ErrorCode(w, http.StatusForbidden, "session_required", "Sign in to do this; API keys can't.")
+			return
+		}
+		next.ServeHTTP(w, r)
+	}))
 }
 
 // RequireAdmin answers 401/403 unless the principal is an instance admin.

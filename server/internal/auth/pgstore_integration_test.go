@@ -154,7 +154,7 @@ func TestPGStoreAuthFlow(t *testing.T) {
 		crypto.HashAPIKey(key), admin.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := svc.UserForAPIKey(ctx, key); err != nil || got.ID != admin.ID {
+	if got, k, err := svc.UserForAPIKey(ctx, key); err != nil || got.ID != admin.ID || k.ID != "k1" || k.ReadOnly {
 		t.Fatalf("api key: %v", err)
 	}
 	var lastUsed *time.Time

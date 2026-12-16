@@ -24,6 +24,12 @@ type User struct {
 	PasswordHash string `json:"-"`
 }
 
+// APIKey is what a request learns about the key it was sent with.
+type APIKey struct {
+	ID       string
+	ReadOnly bool
+}
+
 type NewUser struct {
 	ID           string
 	Email        string
@@ -67,8 +73,9 @@ type Store interface {
 	DeleteSession(ctx context.Context, id string) error
 	DeleteExpiredSessions(ctx context.Context, now time.Time) (int64, error)
 
-	// UserByAPIKeyHash looks up ApiKey.hashedKey and records lastUsedAt.
-	UserByAPIKeyHash(ctx context.Context, hash string) (User, error)
+	// UserByAPIKeyHash looks up a live (unexpired) ApiKey.hashedKey and
+	// records lastUsedAt, at most once a minute.
+	UserByAPIKeyHash(ctx context.Context, hash string) (User, APIKey, error)
 
 	// Audit writes an AuditLog row. action is a v1 AuditAction value.
 	Audit(ctx context.Context, userID, action string, meta ClientMeta) error

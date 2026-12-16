@@ -180,12 +180,12 @@ type authStore struct {
 	users map[string]auth.User // api key hash -> user
 }
 
-func (a authStore) UserByAPIKeyHash(_ context.Context, h string) (auth.User, error) {
+func (a authStore) UserByAPIKeyHash(_ context.Context, h string) (auth.User, auth.APIKey, error) {
 	u, ok := a.users[h]
 	if !ok {
-		return auth.User{}, auth.ErrNotFound
+		return auth.User{}, auth.APIKey{}, auth.ErrNotFound
 	}
-	return u, nil
+	return u, auth.APIKey{ID: "k"}, nil
 }
 
 // ---- harness ----

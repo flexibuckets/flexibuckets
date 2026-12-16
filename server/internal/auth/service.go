@@ -223,9 +223,9 @@ func (s *Service) UserForSession(ctx context.Context, token string) (User, error
 }
 
 // UserForAPIKey resolves a Bearer API key made by v1 or v2.
-func (s *Service) UserForAPIKey(ctx context.Context, key string) (User, error) {
+func (s *Service) UserForAPIKey(ctx context.Context, key string) (User, APIKey, error) {
 	if key == "" || len(key) > 256 {
-		return User{}, ErrNotFound
+		return User{}, APIKey{}, ErrNotFound
 	}
 	return s.store.UserByAPIKeyHash(ctx, crypto.HashAPIKey(key))
 }

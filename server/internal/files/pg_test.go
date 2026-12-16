@@ -703,11 +703,11 @@ type keyStore struct {
 	users map[string]auth.User
 }
 
-func (k keyStore) UserByAPIKeyHash(_ context.Context, h string) (auth.User, error) {
+func (k keyStore) UserByAPIKeyHash(_ context.Context, h string) (auth.User, auth.APIKey, error) {
 	if u, ok := k.users[h]; ok {
-		return u, nil
+		return u, auth.APIKey{ID: "k"}, nil
 	}
-	return auth.User{}, auth.ErrNotFound
+	return auth.User{}, auth.APIKey{}, auth.ErrNotFound
 }
 
 func TestV1API(t *testing.T) {

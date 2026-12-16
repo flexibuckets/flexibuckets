@@ -133,11 +133,25 @@ func (s *pgStore) DeleteExpiredSessions(ctx context.Context, now time.Time) (int
 	return tag.RowsAffected(), err
 }
 
-func (s *pgStore) UserByAPIKeyHash(ctx context.Context, hash string) (User, error) {
-	return scanUser(s.pool.QueryRow(ctx, `WITH k AS (
-			UPDATE "ApiKey" SET "lastUsedAt" = `+utcNow+` WHERE "hashedKey" = $1 RETURNING "userId"
+func (s *pgStore) UserByAPIKeyHash(ctx context.Context, hash string) (User, APIKey, error) {
+	var u User
+	var k APIKey
+	err := s.pool.QueryRow(ctx, `WITH k AS (
+			SELECT "id", "userId", "readOnly" FROM "ApiKey"
+			WHERE "hashedKey" = $1 AND ("expiresAt" IS NULL OR "expiresAt" > `+utcNow+`)
+		), touch AS (
+			UPDATE "ApiKey" SET "lastUsedAt" = `+utcNow+`
+			WHERE "id" = (SELECT "id" FROM k)
+				AND ("lastUsedAt" IS NULL OR "lastUsedAt" < `+utcNow+` - interval '1 minute')
 		)
-		SELECT `+userCols+` FROM "User" WHERE "id" = (SELECT "userId" FROM k)`, hash))
+		SELECT u."id", u."email", COALESCE(u."name", ''), COALESCE(u."image", ''), u."isAdmin", COALESCE(u."password", ''),
+			k."id", k."readOnly"
+		FROM "User" u JOIN k ON k."userId" = u."id"`, hash).
+		Scan(&u.ID, &u.Email, &u.Name, &u.Image, &u.IsAdmin, &u.PasswordHash, &k.ID, &k.ReadOnly)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, APIKey{}, ErrNotFound
+	}
+	return u, k, err
 }
 
 func (s *pgStore) Audit(ctx context.Context, userID, action string, meta ClientMeta) error {

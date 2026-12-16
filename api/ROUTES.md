@@ -14,15 +14,16 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 > - `POST /api/teams/[teamId]/buckets` lets any team admin attach any bucket by id, including other people's (v2: only the bucket's owner can share it).
 > - `DELETE /api/teams/[teamId]` fails, because `TeamMember` rows don't cascade (v2 removes them first).
 > - `POST /api/public-upload/submit/[token]` writes `folder/<original name>`, so an uploader can overwrite any file of that name there, and it checks only the size the browser declares (v2: never overwrites, and checks the size that arrived in S3).
+> - v1 API keys had full access and never expired, and regenerating one wrote no audit row. v2 keys can be read-only or expire, every change is audited, and a key can't manage keys.
 > - Share tokens are 6 characters from `Math.random()` (v2: 22 random characters; old tokens keep working, and unknown-token lookups are rate-limited per IP).
 >
 > These will not be patched in v1, because v2 replaces it. v2 handlers must require a session (admin for settings) and check ownership or team permission on every id they touch.
 
 | Done | Methods | v1 path | Auth |
 |---|---|---|---|
-| [ ] | POST | `/api/api-keys/[id]/regenerate` | session |
-| [ ] | DELETE | `/api/api-keys/[id]` | session |
-| [ ] | GET POST | `/api/api-keys` | session |
+| [x] | POST | `/api/api-keys/[id]/regenerate` → `POST /api/v2/api-keys/{id}/regenerate` | session only (API keys get 403) |
+| [x] | DELETE | `/api/api-keys/[id]` → `DELETE /api/v2/api-keys/{id}` (`PATCH` renames or sets `expiresAt`) | session only |
+| [x] | GET POST | `/api/api-keys` → `GET POST /api/v2/api-keys` (`readOnly`, `expiresAt`; 50 keys at most) | session only |
 | [ ] | GET | `/api/audit-logs` | session |
 | [x] | GET POST | `/api/auth/[...nextauth]` | replaced by v2 sessions (Auth.js removed) |
 | [x] | POST | `/api/auth/register` → `/api/v2/auth/register` | public (first user is admin, then needs allowSignups) |

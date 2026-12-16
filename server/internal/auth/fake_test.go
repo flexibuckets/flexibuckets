@@ -120,14 +120,15 @@ func (f *fakeStore) DeleteExpiredSessions(_ context.Context, now time.Time) (int
 	return n, nil
 }
 
-func (f *fakeStore) UserByAPIKeyHash(ctx context.Context, hash string) (auth.User, error) {
+func (f *fakeStore) UserByAPIKeyHash(ctx context.Context, hash string) (auth.User, auth.APIKey, error) {
 	f.mu.Lock()
 	uid, ok := f.apiKeys[hash]
 	f.mu.Unlock()
 	if !ok {
-		return auth.User{}, auth.ErrNotFound
+		return auth.User{}, auth.APIKey{}, auth.ErrNotFound
 	}
-	return f.UserByID(ctx, uid)
+	u, err := f.UserByID(ctx, uid)
+	return u, auth.APIKey{ID: "key-" + uid}, err
 }
 
 func (f *fakeStore) Audit(_ context.Context, userID, action string, meta auth.ClientMeta) error {
