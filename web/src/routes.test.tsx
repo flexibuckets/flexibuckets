@@ -143,7 +143,7 @@ describe("route guards", () => {
     setup("/nope/whatever?folder=1");
     expect(await screen.findByText("Page not found")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to Files" })).toHaveAttribute("href", "/");
-    expect(screen.getByPlaceholderText("Find a file, folder or person")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Open a bucket to search")).toBeDisabled();
   });
 
   it("a network failure shows a message instead of redirecting", async () => {

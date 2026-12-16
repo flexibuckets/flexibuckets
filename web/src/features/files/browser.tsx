@@ -25,6 +25,7 @@ import { FolderCards } from "./folder-cards";
 import { useSelection } from "./selection";
 import { sortItems, type SortDir, type SortKey } from "./sort";
 import { useListing } from "./use-listing";
+import { PreviewPanel } from "./preview-panel";
 
 export type BrowserSearch = { folder?: string; sort?: SortKey; dir?: SortDir; file?: string };
 
@@ -32,7 +33,7 @@ export type BrowserSearch = { folder?: string; sort?: SortKey; dir?: SortDir; fi
 export function validateBrowserSearch(s: Record<string, unknown>): BrowserSearch {
   const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
   return {
-    folder: str(s.folder),
+    folder: typeof s.folder === "string" ? s.folder : undefined,
     sort: s.sort === "name" || s.sort === "size" || s.sort === "modified" ? s.sort : undefined,
     dir: s.dir === "asc" || s.dir === "desc" ? s.dir : undefined,
     file: str(s.file),
@@ -54,7 +55,7 @@ export function FileBrowser() {
   const { bucketId } = route.useParams();
   const { folder } = route.useSearch();
   // A new folder is a new listing: selection and error state start over.
-  return <BrowserBody key={`${bucketId}/${folder ?? ""}`} bucketId={bucketId} folderId={folder ?? null} />;
+  return <BrowserBody key={`${bucketId}/${folder ?? ""}`} bucketId={bucketId} folderId={folder || null} />;
 }
 
 function BrowserBody({ bucketId, folderId }: { bucketId: string; folderId: string | null }) {
@@ -69,6 +70,7 @@ function BrowserBody({ bucketId, folderId }: { bucketId: string; folderId: strin
 
   const folders = useMemo(() => sortItems(listing.data?.folders ?? [], sort, dir), [listing.data, sort, dir]);
   const files = useMemo(() => sortItems(listing.data?.files ?? [], sort, dir), [listing.data, sort, dir]);
+  const currentIndex = files.findIndex((file) => file.id === search.file);
 
   if (listing.isError) {
     const gone = listing.error instanceof ApiError && listing.error.status === 404;
@@ -192,6 +194,17 @@ function BrowserBody({ bucketId, folderId }: { bucketId: string; folderId: strin
         </section>
       ) : null}
     </div>
+    {search.file ? (
+      <PreviewPanel
+        bucketId={bucketId}
+        fileId={search.file}
+        onClose={() => void navigate({ search: (prev) => ({ ...prev, file: undefined }), replace: true })}
+        onStep={(direction) => {
+          const next = currentIndex < 0 ? undefined : files[currentIndex + direction];
+          if (next) void navigate({ search: (prev) => ({ ...prev, file: next.id }), replace: true });
+        }}
+      />
+    ) : null}
     </DropZone>
   );
 }

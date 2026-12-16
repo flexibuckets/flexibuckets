@@ -64,6 +64,8 @@ export function useItemActions(bucketId: string) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.items(bucketId, id) });
     }
     void queryClient.invalidateQueries({ queryKey: queryKeys.stats });
+    void queryClient.invalidateQueries({ queryKey: ["search", bucketId] });
+    void queryClient.invalidateQueries({ queryKey: ["file"] });
   }
 
   /** Throws the ApiError (a 409 name_taken among them) so the rename dialog can show it inline. */

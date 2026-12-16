@@ -15,7 +15,7 @@ export function SharedPill({ file }: { file: FileItem }) {
   ) : null;
 }
 
-export function FileTable({ bucketId, files, selection }: FileListProps) {
+export function FileTable({ bucketId, files, selection, searchResults = false }: FileListProps & { searchResults?: boolean }) {
   const ids = files.map((f) => fileKey(f.id));
   const allSelected = files.length > 0 && ids.every((id) => selection.selected.has(id));
   const someSelected = !allSelected && ids.some((id) => selection.selected.has(id));
@@ -53,7 +53,7 @@ export function FileTable({ bucketId, files, selection }: FileListProps) {
                   <Link
                     to="/b/$bucketId"
                     params={{ bucketId }}
-                    search={(prev) => ({ ...prev, file: f.id })}
+                    search={searchResults ? { folder: f.folderId ?? "", file: f.id } : (prev) => ({ ...prev, file: f.id })}
                     className="flex items-center gap-3 rounded-ctl focus-visible:outline-2 focus-visible:outline-accent"
                   >
                     <FileTypeIcon type={f.type} name={f.name} />

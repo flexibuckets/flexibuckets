@@ -276,9 +276,11 @@ describe("file browser", () => {
     mockApi({ listings: { "": [{ files: [file("f1", "a.bin", 1, { share: { token: "t", expiresAt: null } })] }] } });
     const user = userEvent.setup();
     const { router } = setup("/b/b1");
-    await user.click(await screen.findByRole("link", { name: /a\.bin/ }));
-    expect(router.state.location.search).toMatchObject({ file: "f1" });
+    const link = await screen.findByRole("link", { name: /a\.bin/ });
     expect(within(screen.getAllByRole("row")[1]).getByText("Shared")).toBeInTheDocument();
+    await user.click(link);
+    expect(router.state.location.search).toMatchObject({ file: "f1" });
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 
   it("switches to the grid, remembers it, and thumbnails small images only", async () => {

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useSearch } from "@tanstack/react-router";
-import { useState, type Ref } from "react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useEffect, useState, type Ref } from "react";
 import { FolderPlus, Menu, Search, Upload } from "lucide-react";
 
 import { canWrite, listBuckets } from "@/api/buckets";
@@ -17,7 +17,11 @@ export function Topbar({ onOpenMenu, menuRef }: { onOpenMenu: () => void; menuRe
   const buckets = useQuery({ queryKey: queryKeys.buckets, queryFn: listBuckets });
   const noBuckets = buckets.isSuccess && buckets.data.length === 0;
   const bucketId = useCurrentBucketId();
-  const folderId = useSearch({ strict: false }).folder ?? null;
+  const search = useSearch({ strict: false });
+  const folderId = search.folder || null;
+  const navigate = useNavigate();
+  const [query, setQuery] = useState(search.q ?? "");
+  useEffect(() => setQuery(search.q ?? ""), [search.q, bucketId]);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const current = buckets.data?.find((b) => b.id === bucketId);
   // Read-only buckets get no New folder button at all. Outside a bucket it stays inert.
@@ -40,16 +44,23 @@ export function Topbar({ onOpenMenu, menuRef }: { onOpenMenu: () => void; menuRe
       >
         <Menu className="h-[18px] w-[18px]" />
       </Button>
-      <div className="relative min-w-0 flex-1">
+      <form className="relative min-w-0 flex-1" onSubmit={(e) => {
+        e.preventDefault();
+        const q = query.trim();
+        if (current && q) void navigate({ to: "/b/$bucketId/search", params: { bucketId: current.id }, search: { q } });
+      }}>
         <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-muted" />
         <Input
           type="search"
           aria-label="Search"
-          placeholder="Find a file, folder or person"
+          placeholder={current ? `Search ${current.name}` : "Open a bucket to search"}
           className="pl-10"
-          readOnly
+          disabled={!current}
+          maxLength={255}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
         />
-      </div>
+      </form>
       {showNewFolder ? (
         current ? (
           <Button variant="secondary" aria-label="New folder" onClick={() => setNewFolderOpen(true)}>
