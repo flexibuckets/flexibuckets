@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { getSetup, register } from "@/api/auth";
+import { getSetup, register, type SetupState } from "@/api/auth";
 import { queryKeys } from "@/api/client";
 import { AuthLayout } from "@/components/auth-layout";
 import { Field } from "@/components/ui/field";
@@ -26,7 +26,17 @@ export function SetupScreen() {
       const user = await register(email.trim(), password, name.trim());
       // Guards read the cache without revalidating, so refresh both before leaving.
       queryClient.setQueryData(queryKeys.me, user);
-      await queryClient.fetchQuery({ queryKey: queryKeys.setup, queryFn: getSetup, staleTime: 0 });
+      try {
+        await queryClient.fetchQuery({ queryKey: queryKeys.setup, queryFn: getSetup, staleTime: 0 });
+      } catch {
+        // The admin exists now whatever the refetch said, so don't strand them on /setup.
+        queryClient.setQueryData<SetupState>(queryKeys.setup, (old) => ({
+          signupsAllowed: true,
+          passwordReset: false,
+          ...old,
+          needsSetup: false,
+        }));
+      }
       await navigate({ to: "/" });
     },
   );

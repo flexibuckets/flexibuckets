@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 
@@ -15,6 +15,9 @@ type Mock = {
   loginError?: { status: number; body: unknown };
   resetError?: { status: number; body: unknown };
   networkDown?: boolean;
+  forgotStatus?: number;
+  slowRegister?: boolean;
+  setupRefetchFails?: boolean;
 };
 
 const alice = { id: "u1", email: "alice@example.com", name: "Alice", isAdmin: true };
@@ -32,11 +35,13 @@ function mockApi(m: Mock = {}) {
       calls.push(`${init?.method ?? "GET"} ${path}`);
       switch (path) {
         case "/auth/setup":
+          if (m.setupRefetchFails && signedIn) return json(500, { error: "boom" });
           return json(200, { needsSetup, signupsAllowed: m.signupsAllowed ?? true, passwordReset: m.passwordReset ?? true });
         case "/auth/me":
           return signedIn ? json(200, { user: alice }) : json(401, { error: "Not signed in" });
         case "/auth/register":
           if (m.networkDown) throw new TypeError("Failed to fetch");
+          if (m.slowRegister) await new Promise((r) => setTimeout(r, 50));
           signedIn = true;
           needsSetup = false;
           return json(200, { user: alice });
@@ -45,6 +50,7 @@ function mockApi(m: Mock = {}) {
           signedIn = true;
           return json(200, { user: alice });
         case "/auth/password/forgot":
+          if (m.forgotStatus && m.forgotStatus !== 202) return json(m.forgotStatus, { error: `server said ${m.forgotStatus}` });
           return new Response(null, { status: 204 });
         case "/auth/password/reset":
           if (m.resetError) return json(m.resetError.status, m.resetError.body);
@@ -225,5 +231,61 @@ describe("auth screens", () => {
     await user.type(screen.getByLabelText("Password"), "correct horse");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Too many attempts. Try again in 5 minutes.");
+  });
+
+  it("forgot shows the server's 400 for a malformed email, not the confirmation", async () => {
+    mockApi({ forgotStatus: 400 });
+    open("/forgot-password");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Email"), "foo");
+    await user.click(screen.getByRole("button", { name: "Send reset link" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("server said 400");
+    expect(screen.queryByText(/reset link is on its way/)).not.toBeInTheDocument();
+  });
+
+  it.each([429, 500])("forgot does not claim success on a %i", async (status) => {
+    mockApi({ forgotStatus: status });
+    open("/forgot-password");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Email"), "a@b.co");
+    await user.click(screen.getByRole("button", { name: "Send reset link" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(`server said ${status}`);
+    expect(screen.queryByText(/reset link is on its way/)).not.toBeInTheDocument();
+  });
+
+  it("forgot shows the confirmation for two different valid emails", async () => {
+    mockApi({ forgotStatus: 202 });
+    for (const email of ["one@example.com", "two@example.com"]) {
+      open("/forgot-password");
+      const user = userEvent.setup();
+      await user.type(await screen.findByLabelText("Email"), email);
+      await user.click(screen.getByRole("button", { name: "Send reset link" }));
+      expect(await screen.findByText("If an account exists for that email, a reset link is on its way.")).toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+  it("a second submit while one is pending is ignored", async () => {
+    const calls = mockApi({ needsSetup: true, slowRegister: true });
+    open("/setup");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Name"), "Alice");
+    await user.type(screen.getByLabelText("Email"), "a@b.co");
+    await user.type(screen.getByLabelText("Password"), "correct horse");
+    const button = screen.getByRole("button", { name: "Create admin account" });
+    await user.dblClick(button);
+    await screen.findByRole("heading", { name: "Your files" });
+    expect(calls.filter((c) => c === "POST /auth/register")).toHaveLength(1);
+  });
+
+  it("setup still lands on / when refreshing the setup state fails", async () => {
+    mockApi({ needsSetup: true, setupRefetchFails: true });
+    const router = open("/setup");
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Name"), "Alice");
+    await user.type(screen.getByLabelText("Email"), "a@b.co");
+    await user.type(screen.getByLabelText("Password"), "correct horse");
+    await user.click(screen.getByRole("button", { name: "Create admin account" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
   });
 });

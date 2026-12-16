@@ -7,7 +7,7 @@ import { queryKeys } from "@/api/client";
 import { AuthLayout } from "@/components/auth-layout";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { safeNext } from "@/routes";
+import { safeNext } from "@/lib/safe-next";
 import { SubmitRow, useAuthForm } from "./form";
 
 export function SigninScreen({ setup, next }: { setup: SetupState; next?: string }) {

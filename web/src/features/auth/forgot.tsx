@@ -5,7 +5,6 @@ import { forgotPassword } from "@/api/auth";
 import { AuthLayout } from "@/components/auth-layout";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ApiError } from "@/api/client";
 import { SubmitRow, useAuthForm } from "./form";
 
 export function ForgotScreen() {
@@ -15,12 +14,8 @@ export function ForgotScreen() {
   const form = useAuthForm(
     () => ({ email: email.trim() ? undefined : "Enter your email" }),
     async () => {
-      try {
-        await forgotPassword(email.trim());
-      } catch (e) {
-        // Same answer for every email, so a 4xx must not reveal whether the account exists.
-        if (!(e instanceof ApiError) || e.status === 429 || e.status >= 500) throw e;
-      }
+      // A 400 is an input error (for example a malformed email) and says nothing about accounts.
+      await forgotPassword(email.trim());
       setSent(true);
     },
   );

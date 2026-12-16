@@ -22,20 +22,6 @@ import { Home, NotFound } from "@/features/home/home";
 
 export type RouterContext = { queryClient: QueryClient };
 
-/**
- * Only same-site paths: a single leading "/", never "//host", "/\host" or a scheme.
- * Control characters are refused because browsers strip tabs and newlines inside URLs.
- */
-export function safeNext(raw: unknown): string {
-  if (typeof raw !== "string") return "/";
-  if (!raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) return "/";
-  // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f]/.test(raw)) return "/";
-  const firstSlash = raw.indexOf("/");
-  if (raw.slice(0, firstSlash).includes(":")) return "/";
-  return raw;
-}
-
 async function loadSession(queryClient: QueryClient) {
   const [setup, user] = await Promise.all([
     queryClient.ensureQueryData({ queryKey: queryKeys.setup, queryFn: getSetup }),

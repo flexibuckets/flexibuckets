@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createAppRouter, handleUnauthorized, safeNext } from "./routes";
+import { createAppRouter, handleUnauthorized } from "./routes";
 
 type Mock = {
   user?: { id: string; email: string; name?: string; isAdmin: boolean } | null;
@@ -226,14 +226,5 @@ describe("handleUnauthorized", () => {
     handleUnauthorized(queryClient, router);
     expect(queryClient.getQueryData(["marker"])).toBe(1);
     expect(router.state.location.href).toBe("/signin?next=%2Fx");
-  });
-});
-
-describe("safeNext", () => {
-  it("only lets same-site paths through", () => {
-    expect(safeNext("/b/1?folder=2")).toBe("/b/1?folder=2");
-    for (const bad of ["//evil.com", "/\\evil.com", "https://evil.com", "javascript:alert(1)", "", 5, undefined, "/\t/evil.com"]) {
-      expect(safeNext(bad)).toBe("/");
-    }
   });
 });
