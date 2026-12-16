@@ -70,6 +70,9 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v2/auth/login", h.login)
 	mux.HandleFunc("POST /api/v2/auth/logout", h.logout)
 	mux.Handle("GET /api/v2/auth/me", h.RequireUser(http.HandlerFunc(h.me)))
+	mux.HandleFunc("POST /api/v2/auth/password/forgot", h.forgotPassword)
+	mux.HandleFunc("POST /api/v2/auth/password/reset", h.resetPassword)
+	mux.Handle("PUT /api/v2/auth/password", h.RequireSession(http.HandlerFunc(h.changePassword)))
 }
 
 func (h *Handler) setup(w http.ResponseWriter, r *http.Request) {
@@ -78,7 +81,89 @@ func (h *Handler) setup(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]bool{"needsSetup": needs, "signupsAllowed": allowed})
+	httpx.JSON(w, http.StatusOK, map[string]bool{"needsSetup": needs, "signupsAllowed": allowed,
+		"passwordReset": h.svc.ResetAvailable(r.Context())})
+}
+
+func (h *Handler) forgotPassword(w http.ResponseWriter, r *http.Request) {
+	if !h.originAllowed(r, false) {
+		httpx.Error(w, http.StatusForbidden, "Cross-site request refused")
+		return
+	}
+	var in struct {
+		Email string `json:"email"`
+	}
+	if !httpx.Decode(w, r, &in, 4<<10) {
+		return
+	}
+	err := h.svc.ForgotPassword(r.Context(), in.Email, h.meta(r))
+	var ve *ValidationError
+	switch {
+	case errors.As(err, &ve):
+		httpx.Error(w, http.StatusBadRequest, ve.Msg)
+	case errors.Is(err, ErrRateLimited):
+		w.Header().Set("Retry-After", "900")
+		httpx.Error(w, http.StatusTooManyRequests, "Too many requests. Try again later.")
+	case err != nil:
+		h.serverError(w, err)
+	default:
+		httpx.JSON(w, http.StatusAccepted, map[string]string{
+			"message": "If that address has an account, a reset link is on its way."})
+	}
+}
+
+func (h *Handler) resetPassword(w http.ResponseWriter, r *http.Request) {
+	if !h.originAllowed(r, false) {
+		httpx.Error(w, http.StatusForbidden, "Cross-site request refused")
+		return
+	}
+	var in struct {
+		Token    string `json:"token"`
+		Password string `json:"password"`
+	}
+	if !httpx.Decode(w, r, &in, 4<<10) {
+		return
+	}
+	err := h.svc.ResetPassword(r.Context(), in.Token, in.Password, h.meta(r))
+	var ve *ValidationError
+	switch {
+	case errors.As(err, &ve):
+		httpx.Error(w, http.StatusBadRequest, ve.Msg)
+	case errors.Is(err, ErrBadResetToken):
+		httpx.ErrorCode(w, http.StatusBadRequest, "invalid_token", "This reset link is invalid, used or expired. Ask for a new one.")
+	case err != nil:
+		h.serverError(w, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Current string `json:"currentPassword"`
+		New     string `json:"newPassword"`
+	}
+	if !httpx.Decode(w, r, &in, 4<<10) {
+		return
+	}
+	p, _ := FromContext(r.Context())
+	token := ""
+	if c, err := r.Cookie(CookieName); err == nil {
+		token = c.Value
+	}
+	err := h.svc.ChangePassword(r.Context(), p.User.ID, token, in.Current, in.New, h.meta(r))
+	var ve *ValidationError
+	switch {
+	case errors.As(err, &ve):
+		httpx.Error(w, http.StatusBadRequest, ve.Msg)
+	case errors.Is(err, ErrRateLimited):
+		w.Header().Set("Retry-After", "900")
+		httpx.Error(w, http.StatusTooManyRequests, "Too many attempts. Try again later.")
+	case err != nil:
+		h.serverError(w, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 type credentials struct {
@@ -247,6 +332,11 @@ func (h *Handler) RequireSession(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	}))
+}
+
+// RequireAdminSession is RequireAdmin for signed-in admins only, not keys.
+func (h *Handler) RequireAdminSession(next http.Handler) http.Handler {
+	return h.RequireSession(h.RequireAdmin(next))
 }
 
 // RequireAdmin answers 401/403 unless the principal is an instance admin.

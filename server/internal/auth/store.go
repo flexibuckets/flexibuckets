@@ -77,6 +77,16 @@ type Store interface {
 	// records lastUsedAt, at most once a minute.
 	UserByAPIKeyHash(ctx context.Context, hash string) (User, APIKey, error)
 
+	// SetPassword stores a new bcrypt hash.
+	SetPassword(ctx context.Context, userID, hash string) error
+	// DeleteUserSessions signs a user out everywhere except keepID ("" for
+	// everywhere).
+	DeleteUserSessions(ctx context.Context, userID, keepID string) error
+	CreatePasswordReset(ctx context.Context, id, userID string, created, expires time.Time) error
+	// ConsumePasswordReset removes an unexpired reset and every other reset
+	// of its user, and returns the user. ErrNotFound if there is none.
+	ConsumePasswordReset(ctx context.Context, id string, now time.Time) (string, error)
+
 	// Audit writes an AuditLog row. action is a v1 AuditAction value.
 	Audit(ctx context.Context, userID, action string, meta ClientMeta) error
 }

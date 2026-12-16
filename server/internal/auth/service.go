@@ -44,6 +44,10 @@ type Service struct {
 	ttl     time.Duration
 	now     func() time.Time
 	limiter *ratelimit.Limiter
+
+	mailer    ResetMailer
+	publicURL string
+	resetTTL  time.Duration
 }
 
 type Options struct {
@@ -53,6 +57,11 @@ type Options struct {
 	// Login attempts allowed per IP and per email within LoginWindow.
 	LoginAttempts int
 	LoginWindow   time.Duration
+	// Mailer and PublicURL make "forgot password" work. ResetTTL is how
+	// long a reset link works (default 1h).
+	Mailer    ResetMailer
+	PublicURL string
+	ResetTTL  time.Duration
 }
 
 func NewService(store Store, o Options) *Service {
@@ -71,12 +80,19 @@ func NewService(store Store, o Options) *Service {
 	if o.LoginWindow == 0 {
 		o.LoginWindow = 15 * time.Minute
 	}
+	if o.ResetTTL == 0 {
+		o.ResetTTL = time.Hour
+	}
 	return &Service{
 		store:   store,
 		log:     o.Logger,
 		ttl:     o.SessionTTL,
 		now:     o.Now,
 		limiter: ratelimit.New(o.LoginAttempts, o.LoginWindow, o.Now),
+
+		mailer:    o.Mailer,
+		publicURL: strings.TrimRight(o.PublicURL, "/"),
+		resetTTL:  o.ResetTTL,
 	}
 }
 

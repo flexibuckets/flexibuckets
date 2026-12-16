@@ -130,6 +130,11 @@ func (s *pgStore) DeleteSession(ctx context.Context, id string) error {
 
 func (s *pgStore) DeleteExpiredSessions(ctx context.Context, now time.Time) (int64, error) {
 	tag, err := s.pool.Exec(ctx, `DELETE FROM auth_sessions WHERE expires_at <= $1`, now)
+	if err != nil {
+		return 0, err
+	}
+	// Expired reset links go with them.
+	_, err = s.pool.Exec(ctx, `DELETE FROM fb_password_resets WHERE expires_at <= $1`, now)
 	return tag.RowsAffected(), err
 }
 
@@ -152,6 +157,41 @@ func (s *pgStore) UserByAPIKeyHash(ctx context.Context, hash string) (User, APIK
 		return User{}, APIKey{}, ErrNotFound
 	}
 	return u, k, err
+}
+
+func (s *pgStore) SetPassword(ctx context.Context, userID, hash string) error {
+	tag, err := s.pool.Exec(ctx, `UPDATE "User" SET "password" = $2, "updatedAt" = `+utcNow+` WHERE "id" = $1`, userID, hash)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+func (s *pgStore) DeleteUserSessions(ctx context.Context, userID, keepID string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM auth_sessions WHERE user_id = $1 AND id <> $2`, userID, keepID)
+	return err
+}
+
+func (s *pgStore) CreatePasswordReset(ctx context.Context, id, userID string, created, expires time.Time) error {
+	_, err := s.pool.Exec(ctx, `INSERT INTO fb_password_resets (id, user_id, created_at, expires_at) VALUES ($1, $2, $3, $4)`,
+		id, userID, created, expires)
+	return err
+}
+
+func (s *pgStore) ConsumePasswordReset(ctx context.Context, id string, now time.Time) (string, error) {
+	var userID string
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `DELETE FROM fb_password_resets WHERE id = $1 AND expires_at > $2 RETURNING user_id`, id, now).
+			Scan(&userID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM fb_password_resets WHERE user_id = $1`, userID)
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return userID, err
 }
 
 func (s *pgStore) Audit(ctx context.Context, userID, action string, meta ClientMeta) error {

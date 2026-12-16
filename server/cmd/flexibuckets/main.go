@@ -20,6 +20,7 @@ import (
 	"github.com/flexibuckets/flexibuckets/server/internal/config"
 	"github.com/flexibuckets/flexibuckets/server/internal/crypto"
 	"github.com/flexibuckets/flexibuckets/server/internal/db"
+	"github.com/flexibuckets/flexibuckets/server/internal/email"
 	"github.com/flexibuckets/flexibuckets/server/internal/files"
 	"github.com/flexibuckets/flexibuckets/server/internal/server"
 	"github.com/flexibuckets/flexibuckets/server/internal/teams"
@@ -34,10 +35,49 @@ func main() {
 		return
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
+		if len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "usage: flexibuckets reset-password <email>")
+			os.Exit(2)
+		}
+		if err := resetPassword(log, os.Args[2]); err != nil {
+			log.Error("reset-password", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(log); err != nil {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
 	}
+}
+
+// resetPassword gives an account a new random password and prints it: the
+// way back in when email isn't set up (docker exec ... flexibuckets
+// reset-password you@example.com).
+func resetPassword(log *slog.Logger, email string) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if err := db.Migrate(ctx, pool, log); err != nil {
+		return err
+	}
+	pw, err := auth.NewService(auth.NewPGStore(pool), auth.Options{Logger: log}).AdminResetPassword(ctx, email)
+	if errors.Is(err, auth.ErrNotFound) {
+		return fmt.Errorf("no account with the email %q", email)
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Printf("New password for %s: %s\nIt is signed out everywhere. Sign in and change the password.\n", email, pw)
+	return nil
 }
 
 func run(log *slog.Logger) error {
@@ -63,7 +103,9 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
-	authSvc := auth.NewService(auth.NewPGStore(pool), auth.Options{SessionTTL: cfg.SessionTTL, Logger: log})
+	mailSvc := email.NewService(pool, email.Options{Cipher: cipher, Logger: log})
+	authSvc := auth.NewService(auth.NewPGStore(pool), auth.Options{SessionTTL: cfg.SessionTTL, Logger: log,
+		Mailer: mailSvc, PublicURL: cfg.PublicURL})
 	go authSvc.CleanupLoop(ctx, 10*time.Minute)
 
 	var secure *bool
@@ -109,7 +151,8 @@ func run(log *slog.Logger) error {
 	srv := &http.Server{
 		Addr: cfg.ListenAddr,
 		Handler: server.New(server.Deps{Auth: authHTTP, Buckets: bucketHTTP, Files: fileHTTP, Teams: teamHTTP, APIKeys: keyHTTP,
-			Webhooks: webhooks.NewHandler(hookSvc, webhooks.HTTPOptions{Logger: log, TrustProxy: cfg.TrustProxy}), Logger: log, Version: version}),
+			Webhooks: webhooks.NewHandler(hookSvc, webhooks.HTTPOptions{Logger: log, TrustProxy: cfg.TrustProxy}),
+			Email:    email.NewHandler(mailSvc, email.HTTPOptions{Audit: baseAudit, Logger: log, TrustProxy: cfg.TrustProxy}), Logger: log, Version: version}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}

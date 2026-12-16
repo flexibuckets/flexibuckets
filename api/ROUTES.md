@@ -16,6 +16,7 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 > - `POST /api/public-upload/submit/[token]` writes `folder/<original name>`, so an uploader can overwrite any file of that name there, and it checks only the size the browser declares (v2: never overwrites, and checks the size that arrived in S3).
 > - v1 API keys had full access and never expired, and regenerating one wrote no audit row. v2 keys can be read-only or expire, every change is audited, and a key can't manage keys.
 > - Webhooks: `GET /api/webhooks` returned every signing secret despite the UI saying it is shown once; secrets were stored in plain text; a webhook could target any address, including cloud metadata and the server's own network; a failed delivery was dropped with no retry or log. v2: secrets encrypted and shown only on create/rotate, link-local always blocked and private addresses only with `WEBHOOK_ALLOW_PRIVATE=true`, six attempts over ~9 hours, a 30-day delivery log, and the webhook turns itself off after 5 deliveries fail in a row. Headers and body stay v1-compatible.
+> - `GET /api/settings/email` sent the decrypted SMTP password and Resend API key to the browser. v2 reports only whether one is saved. v1 had no password reset at all; v2 adds `POST /api/v2/auth/password/forgot`, `.../reset` and `PUT /api/v2/auth/password`, plus `flexibuckets reset-password <email>` for installs without email.
 > - Share tokens are 6 characters from `Math.random()` (v2: 22 random characters; old tokens keep working, and unknown-token lookups are rate-limited per IP).
 >
 > These will not be patched in v1, because v2 replaces it. v2 handlers must require a session (admin for settings) and check ownership or team permission on every id they touch.
@@ -56,8 +57,8 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 | [ ] | GET | `/api/session` | session |
 | [ ] | GET POST | `/api/settings/domain` | **none found** |
 | [ ] | POST | `/api/settings/domain/validate` | **none found** |
-| [ ] | GET POST | `/api/settings/email` | session |
-| [ ] | POST | `/api/settings/email/test` | session |
+| [x] | GET POST | `/api/settings/email` → `GET PUT DELETE /api/v2/settings/email` | admin session; secrets never returned |
+| [x] | POST | `/api/settings/email/test` → `POST /api/v2/settings/email/test` (`to` defaults to the admin) | admin session |
 | [x] | POST | `/api/share-folder` → `PUT /api/v2/folders/{id}/share` | read-write |
 | [x] | GET | `/api/shared-folder-structure/[sharedFolderId]` → `GET /api/v2/public/shares/{token}/items?folderId=` (paged, one level) | token |
 | [x] | GET | `/api/shared/preview/[shortUrl]` → `GET /api/v2/public/shares/{token}/download?inline=1` | token |

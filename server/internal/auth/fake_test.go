@@ -19,6 +19,7 @@ type fakeStore struct {
 	apiKeys        map[string]string // hash -> userID
 	signupsAllowed bool
 	audits         []auditRow
+	resets         map[string]fakeReset
 }
 
 func newFakeStore() *fakeStore {
@@ -136,6 +137,59 @@ func (f *fakeStore) Audit(_ context.Context, userID, action string, meta auth.Cl
 	defer f.mu.Unlock()
 	f.audits = append(f.audits, auditRow{userID, action, meta.IP})
 	return nil
+}
+
+func (f *fakeStore) SetPassword(_ context.Context, userID, hash string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	u, ok := f.users[userID]
+	if !ok {
+		return auth.ErrNotFound
+	}
+	u.PasswordHash = hash
+	f.users[userID] = u
+	return nil
+}
+
+func (f *fakeStore) DeleteUserSessions(_ context.Context, userID, keepID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for id, s := range f.sessions {
+		if s.UserID == userID && id != keepID {
+			delete(f.sessions, id)
+		}
+	}
+	return nil
+}
+
+func (f *fakeStore) CreatePasswordReset(_ context.Context, id, userID string, _, expires time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.resets == nil {
+		f.resets = map[string]fakeReset{}
+	}
+	f.resets[id] = fakeReset{userID, expires}
+	return nil
+}
+
+func (f *fakeStore) ConsumePasswordReset(_ context.Context, id string, now time.Time) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.resets[id]
+	if !ok || !now.Before(r.expires) {
+		return "", auth.ErrNotFound
+	}
+	for k, x := range f.resets {
+		if x.userID == r.userID {
+			delete(f.resets, k)
+		}
+	}
+	return r.userID, nil
+}
+
+type fakeReset struct {
+	userID  string
+	expires time.Time
 }
 
 func (f *fakeStore) sessionCount() int {
