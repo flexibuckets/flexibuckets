@@ -2,29 +2,38 @@ name: Deploy to CDN
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
-      - 'install.sh'
+      - install.sh
+      - .github/workflows/host-install.yml
+  workflow_dispatch:
+
+concurrency: publish-installer
+
+permissions:
+  contents: read
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - run: bash -n install.sh
 
       - name: Upload to R2
         env:
-          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.CF_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CF_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           BUCKET_NAME: ${{ secrets.CF_BUCKET_NAME }}
         run: |
-          echo "Starting upload to R2..."
-          
-          curl -X PUT "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/r2/buckets/${BUCKET_NAME}/objects/install.sh" \
-            -H "Authorization: Bearer ${CF_API_TOKEN}" \
-            -H "Content-Type: text/x-shellscript" \
-            -H "Cache-Control: public, max-age=3600" \
-            --data-binary "@install.sh" \
-            --fail
+          aws s3api put-object --endpoint-url "https://$CF_ACCOUNT_ID.r2.cloudflarestorage.com" \
+            --bucket "$BUCKET_NAME" --key install.sh --body install.sh \
+            --content-type text/x-shellscript --cache-control "public, max-age=3600"

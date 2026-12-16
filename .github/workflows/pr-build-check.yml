@@ -1,9 +1,14 @@
-name: v2 checks
+name: PR Build Check
 
 on:
   pull_request:
     branches: [main, "v2/**"]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      export-image:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -12,12 +17,22 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
         with:
-          go-version: "1.26.6"
+          persist-credentials: false
+      - name: Check release metadata and installer syntax
+        id: release
+        run: |
+          version=$(bash scripts/release/version.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          bash -n install.sh
+          bash -n self-host-install.sh
+          bash scripts/test/release.sh
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - uses: oven-sh/setup-bun@v2
@@ -45,7 +60,30 @@ jobs:
           bunx playwright install --with-deps chromium
           cd ..
           bash scripts/test/e2e.sh
-      - name: Build the v2 image
-        run: docker build -t flexibuckets-v2:phase3-test --build-arg VERSION=2.0.0-test .
+      - uses: docker/setup-buildx-action@v4
+      - name: Build the v2 image locally
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          build-args: VERSION=${{ steps.release.outputs.version }}
+          tags: flexibuckets-v2:${{ github.sha }}
+          load: true
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
       - name: Test an in-place v1 upgrade
+        env:
+          FB_V2_IMAGE: flexibuckets-v2:${{ github.sha }}
         run: bash scripts/test/upgrade.sh
+      - name: Save the tested image for publication
+        if: inputs.export-image
+        run: docker save --output "$RUNNER_TEMP/image.tar" "flexibuckets-v2:$GITHUB_SHA"
+      - uses: actions/upload-artifact@v7
+        if: inputs.export-image
+        with:
+          name: tested-image-${{ github.sha }}
+          path: ${{ runner.temp }}/image.tar
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2

@@ -6,12 +6,15 @@ on:
 permissions:
   contents: read
 
+concurrency: update-configured-instance
+
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Recreate the app using the configured v2 image
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USERNAME }}
@@ -20,6 +23,6 @@ jobs:
           script: |
             set -eu
             cd /opt/flexibuckets
-            docker compose config --images | grep -Eq '^flexibuckets/flexibuckets:2\.'
+            docker compose config --images app | grep -Eq '^flexibuckets/flexibuckets:2\.'
             docker compose pull app
-            docker compose up -d --wait --wait-timeout 120 app
+            docker compose up -d --no-deps --wait --wait-timeout 120 app
