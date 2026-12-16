@@ -27,7 +27,7 @@ go test ./...
 go build -o flexibuckets ./cmd/flexibuckets
 ```
 
-Run the binary with `DATABASE_URL`, `ENCRYPTION_KEY` and `PUBLIC_URL` set. Migrations run on startup. For the public site, run `bun install --frozen-lockfile` and `bun run build` in `site/`.
+Run the binary with `DATABASE_URL`, `ENCRYPTION_KEY` and `PUBLIC_URL` set. Migrations run on startup. For the public site, run `bun install --frozen-lockfile` and `bun run build` in `site/`. The docs site (Astro Starlight, content in `content/docs/`) deploys to Vercel: create a Vercel project from this repository, set its **Root Directory** to `site`, and leave “Include files outside the root directory” on, since the pages are read from `content/docs/`. Build settings come from `site/vercel.json`.
 
 ## More information
 
