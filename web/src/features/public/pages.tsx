@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/ui/logo";
 import { putWithProgress } from "@/features/uploads/xhr";
 import { formatBytes, formatDuration } from "@/lib/format";
+import { SpeedMeter } from "@/lib/speed-meter";
 
 type PublicFile = { id: string; name: string; size: number; type: string };
 type PublicFolder = { id: string; name: string; items: number };
@@ -105,24 +106,6 @@ export async function uploadPublicFile(token: string, file: File, progress: (loa
   }
 }
 
-const SPEED_WINDOW_MS = 5000;
-
-/** Moving-average speed over the last few seconds, from (time, bytes) samples. */
-class SpeedMeter {
-  private samples: { t: number; bytes: number }[] = [];
-  add(bytes: number, now = Date.now()) {
-    this.samples.push({ t: now, bytes });
-    while (this.samples.length > 2 && now - this.samples[1].t >= SPEED_WINDOW_MS) this.samples.shift();
-  }
-  /** Bytes per second, 0 when there is not enough data. */
-  speed(): number {
-    const first = this.samples[0];
-    const last = this.samples[this.samples.length - 1];
-    if (!first || last.t <= first.t) return 0;
-    return Math.max(0, last.bytes - first.bytes) * 1000 / (last.t - first.t);
-  }
-}
-
 type RowState = { name: string; size: number; status: "waiting" | "uploading" | "done" | "failed"; loaded: number; speed: number; error?: string };
 
 function rowText(r: RowState): string {
@@ -141,7 +124,7 @@ function Bar({ label, value }: { label: string; value: number }) {
 
 function summaryText(rows: RowState[], speed: number, busy: boolean): string {
   const total = rows.reduce((n, r) => n + r.size, 0);
-  const sent = rows.reduce((n, r) => n + (r.status === "done" ? r.size : r.loaded), 0);
+  const sent = rows.reduce((n, r) => n + (r.status === "done" || r.status === "failed" ? r.size : r.loaded), 0);
   const done = rows.filter((r) => r.status === "done").length;
   if (!busy) return done === rows.length ? `${done} ${done === 1 ? "file" : "files"} uploaded` : `${done} of ${rows.length} ${rows.length === 1 ? "file" : "files"} uploaded`;
   const current = Math.min(rows.length, rows.findIndex((r) => r.status === "waiting") === -1 ? rows.length : rows.findIndex((r) => r.status === "waiting"));
@@ -163,10 +146,10 @@ export function PublicUploadPage({ token }: { token: string }) {
     const update = (i: number, patch: Partial<RowState>) => setRows((all) => all.map((r, j) => (j === i ? { ...r, ...patch } : r)));
     const overall = new SpeedMeter();
     let finished = 0;
-    overall.add(0);
+    overall.reset();
     for (const [i, file] of chosen.entries()) {
       const meter = new SpeedMeter();
-      meter.add(0);
+      meter.reset();
       update(i, { status: "uploading" });
       try {
         await uploadPublicFile(token, file, (loaded) => {
@@ -179,14 +162,14 @@ export function PublicUploadPage({ token }: { token: string }) {
       } catch (e) {
         update(i, { status: "failed", speed: 0, error: e instanceof Error ? e.message : "Upload failed" });
       }
-      finished += file.size;
+      finished += file.size; // a failed file counts as finished for the overall totals
     }
     setOverallSpeed(0);
     setBusy(false);
     void link.refetch();
   }
   const total = rows.reduce((n, r) => n + r.size, 0);
-  const sent = rows.reduce((n, r) => n + (r.status === "done" ? r.size : r.loaded), 0);
+  const sent = rows.reduce((n, r) => n + (r.status === "done" || r.status === "failed" ? r.size : r.loaded), 0);
   return <PublicLayout>
     <h1 className="mb-4 font-serif text-3xl">Upload files</h1>
     {link.isPending ? <p>Opening link…</p> : link.isError ? <Failure error={link.error} /> : <>

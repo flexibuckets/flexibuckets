@@ -1,3 +1,4 @@
+import { SpeedMeter } from "@/lib/speed-meter";
 import { ApiError } from "@/api/client";
 import type { FileItem } from "@/api/files";
 import type { StartUploadInput, Upload } from "@/api/uploads";
@@ -37,7 +38,6 @@ const MAX_FILES = 2;
 const MAX_PARTS = 4;
 const SIGN_BATCH = 100;
 const BACKOFF_MS = [1000, 2000, 4000];
-const SPEED_WINDOW_MS = 5000;
 
 type Entry = {
   job: UploadJob;
@@ -50,7 +50,7 @@ type Entry = {
   /** Bytes sent so far by parts in flight. */
   inflight: Map<number, number>;
   controllers: Set<AbortController>;
-  samples: { t: number; loaded: number }[];
+  meter: SpeedMeter;
   signing?: Promise<void>;
   starting?: Promise<void>;
   completing?: Promise<FileItem>;
@@ -185,7 +185,7 @@ export class UploadEngine {
       done: new Set(),
       inflight: new Map(),
       controllers: new Set(),
-      samples: [],
+      meter: new SpeedMeter(),
       run: 0,
       cancelled: false,
     };
@@ -233,7 +233,7 @@ export class UploadEngine {
       // A complete already sent (before a pause) decides the outcome; don't upload again.
       if (!e.completing) {
         await this.prepare(e, check);
-        e.samples = [{ t: this.now(), loaded: this.loadedOf(e) }];
+        e.meter.reset(this.loadedOf(e), this.now());
         await this.transfer(e, this.missing(e), check);
       }
       await this.finish(e, check);
@@ -498,13 +498,9 @@ export class UploadEngine {
     const loaded = this.loadedOf(e);
     const t = this.now();
     e.job.loaded = loaded;
-    e.samples.push({ t, loaded });
-    // Keep one sample at or before the window start as the anchor.
-    while (e.samples.length > 2 && e.samples[1].t <= t - SPEED_WINDOW_MS) e.samples.shift();
-    const first = e.samples[0];
-    const dt = (t - first.t) / 1000;
-    e.job.speed = dt > 0 ? Math.max(0, loaded - first.loaded) / dt : 0;
-    e.job.eta = e.job.speed > 0 ? Math.ceil((e.job.size - loaded) / e.job.speed) : null;
+    e.meter.add(loaded, t);
+    e.job.speed = e.meter.speed();
+    e.job.eta = e.meter.eta(e.job.size - loaded);
     this.emit();
   }
 }
