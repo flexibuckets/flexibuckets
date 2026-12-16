@@ -1,5 +1,27 @@
 # v1 API route inventory
 
+## Phase 4 device backup API
+
+All paths below are relative to `/api/v2`. Management routes require a web session. Device routes accept only the device token issued during pairing, except for the public, rate-limited pairing exchange.
+
+| Method and path | Purpose |
+|---|---|
+| `POST /devices/pairings` | Create a one-use code, valid for ten minutes. |
+| `POST /device/pair` | Exchange `code`, `name` and `platform` for a device token. |
+| `GET /devices` | List the user's devices, or all devices for an instance admin. |
+| `DELETE /devices/{id}` | Revoke a device owned by the user or managed by an instance admin. |
+| `PATCH /devices/{id}` | Instance admin sets `scope` to `null` for the user's writable buckets or an array of `{bucketId, prefixes}` entries. An empty array denies all writes. |
+| `GET /devices/policies` | List bucket policies the user can manage. |
+| `PUT /devices/policies/{id}` | Set `prefixes` to `null` for unrestricted folders, `[]` to deny writes, or an array of relative folder paths. Shared bucket policies require team owner or admin access, or instance admin access. |
+| `GET /device/buckets` | List writable buckets and effective approved folders. |
+| `POST /device/uploads` | Start an upload with `bucketId`, `path`, `size` and optional `type`. |
+| `GET /device/uploads/{id}` | Read the device's upload checkpoint and uploaded parts. |
+| `POST /device/uploads/{id}/sign` | Request fresh URLs with a `parts` array. An empty array signs a single upload. |
+| `POST /device/uploads/{id}/complete` | Finish the upload and return its ETag. |
+| `DELETE /device/uploads/{id}` | Abort the device's upload. |
+
+Device writes are checked against current bucket permissions, the bucket policy and the device scope at each API call. The client uploads bytes directly to the signed storage URLs. Issued URLs remain valid until their expiry.
+
 Every v1 route the Go server must cover in Phase 1. Generated from `src/app/api/**/route.ts`. Tick a row when its v2 handler and test land.
 
 Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUser` (Bearer key or session); **none found** = no auth call in the route file. Review each of those before porting: some are meant to be public (share links, public upload, health), others may be gaps.

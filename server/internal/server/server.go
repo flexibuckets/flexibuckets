@@ -14,6 +14,7 @@ import (
 	"github.com/flexibuckets/flexibuckets/server/internal/auth"
 	"github.com/flexibuckets/flexibuckets/server/internal/backup"
 	"github.com/flexibuckets/flexibuckets/server/internal/buckets"
+	"github.com/flexibuckets/flexibuckets/server/internal/devices"
 	"github.com/flexibuckets/flexibuckets/server/internal/email"
 	"github.com/flexibuckets/flexibuckets/server/internal/files"
 	"github.com/flexibuckets/flexibuckets/server/internal/httpx"
@@ -37,6 +38,7 @@ type Deps struct {
 	Backup   *backup.Handler
 	Audit    *audit.Handler
 	System   *system.Handler
+	Devices  *devices.Handler
 	UI       http.Handler
 	Logger   *slog.Logger
 	Version  string
@@ -54,6 +56,9 @@ func New(d Deps) http.Handler {
 	}
 	if d.Backup != nil {
 		d.Backup.Routes(mux, d.Auth.RequireAdminSession)
+	}
+	if d.Devices != nil {
+		d.Devices.Routes(mux, d.Auth.RequireSession)
 	}
 	if d.Audit != nil {
 		d.Audit.Routes(mux, d.Auth.RequireUser)
@@ -88,8 +93,18 @@ func New(d Deps) http.Handler {
 	})
 	// The UI is static and public, so it sits outside Authenticate: a database
 	// outage or a proxy's Authorization header must not stop the SPA loading.
-	var api http.Handler = mux
-	api = d.Auth.Authenticate(api)
+	var api http.Handler = d.Auth.Authenticate(mux)
+	if d.Devices != nil {
+		userAPI := api
+		api = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Device endpoints authenticate their own scoped bearer tokens.
+			if strings.HasPrefix(path.Clean(r.URL.Path), "/api/v2/device/") {
+				mux.ServeHTTP(w, r)
+				return
+			}
+			userAPI.ServeHTTP(w, r)
+		})
+	}
 	var h http.Handler = api
 	if d.UI != nil {
 		ui := d.UI

@@ -7,6 +7,7 @@ import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { me } from "@/api/auth";
 import { formatBytes } from "@/lib/format";
 import { Action, confirmAction, Form, Loading, Page, Panel, Secret, useChange, useResource } from "./common";
+import { DevicesPage } from "./devices";
 
 type Key = { id: string; name: string; hint?: string; readOnly: boolean; expiresAt: string | null; expired: boolean; key?: string };
 type Hook = { id: string; url: string; events: string[]; description: string; enabled: boolean; secret?: string };
@@ -168,9 +169,9 @@ function Health() {
 
 export function SettingsPage({ section = "profile" }: { section?: string }) {
   const user = useQuery({ queryKey: queryKeys.me, queryFn: me });
-  const sections = ["profile", "api-keys", "webhooks", ...(user.data?.isAdmin ? ["instance", "email", "backups", "health"] : [])];
+  const sections = ["profile", "devices", "api-keys", "webhooks", ...(user.data?.isAdmin ? ["instance", "email", "backups", "health"] : [])];
   return <Page title="Settings"><nav aria-label="Settings" className="flex flex-wrap gap-3">{sections.map((s) => <a key={s} href={`/settings/${s}`} aria-current={s === section ? "page" : undefined} className="rounded-ctl border border-line px-3 py-2 text-sm text-accent">{s.replace("-", " ")}</a>)}</nav>
-    {section === "profile" && <Profile />}{section === "api-keys" && <Keys />}{section === "webhooks" && <Webhooks />}
+    {section === "profile" && <Profile />}{section === "devices" && <DevicesPage />}{section === "api-keys" && <Keys />}{section === "webhooks" && <Webhooks />}
     {user.data?.isAdmin && <>{section === "instance" && <Instance />}{section === "email" && <EmailSettings />}{section === "backups" && <Backups />}{section === "health" && <Health />}</>}
     {!sections.includes(section) && <p role="alert">This settings page is unavailable.</p>}
   </Page>;

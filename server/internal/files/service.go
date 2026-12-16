@@ -945,6 +945,16 @@ func (s *Service) UploadStatus(ctx context.Context, act Actor, id string) (Uploa
 	return u, nil
 }
 
+// UploadInfo returns the reserved path without signing URLs or contacting S3.
+// Device requests use it to recheck the current write policy before each step.
+func (s *Service) UploadInfo(ctx context.Context, userID, id string) (Upload, error) {
+	ss, _, _, err := s.session(ctx, userID, id)
+	if err != nil || ss.LinkID != "" {
+		return Upload{}, ErrNotFound
+	}
+	return s.view(ss), nil
+}
+
 // CompleteUpload confirms the object is in the bucket and records the file.
 func (s *Service) CompleteUpload(ctx context.Context, act Actor, id string) (File, error) {
 	ss, c, v, err := s.session(ctx, act.UserID, id)
@@ -1009,6 +1019,7 @@ func (s *Service) complete(ctx context.Context, act Actor, c s3x.Conn, v buckets
 		}
 		return File{}, err
 	}
+	f.ETag = info.ETag
 	details := map[string]any{"size": f.Size, "key": f.Key, "replaced": ss.Replace, "multipart": ss.MultipartID != ""}
 	if ss.LinkID != "" {
 		details["uploadLinkId"] = ss.LinkID

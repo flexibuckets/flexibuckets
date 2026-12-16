@@ -1,0 +1,93 @@
+import { useState } from "react";
+import { Action, confirmAction, Loading, Panel, useChange, useResource } from "./common";
+import { Button } from "@/components/ui/button";
+import { useQuery } from "@tanstack/react-query";
+import { me } from "@/api/auth";
+import { queryKeys } from "@/api/client";
+
+type Scope = { bucketId: string; prefixes: string[] };
+type Device = { id: string; name: string; platform: string; userEmail: string; lastSeen: string | null; revokedAt: string | null; scope: Scope[] | null };
+type Policy = { id: string; name: string; prefixes: string[] | null };
+
+function ScopeEditor({ device, buckets }: { device: Device; buckets: Policy[] }) {
+  const change = useChange();
+  const [restricted, setRestricted] = useState(device.scope !== null);
+  const [rows, setRows] = useState(() => (device.scope ?? []).map((s) => ({ bucketId: s.bucketId, paths: s.prefixes.join("\n") })));
+  return <details className="w-full rounded-ctl border border-line p-3">
+    <summary className="cursor-pointer font-bold">Device write scope</summary>
+    <form className="mt-3 grid gap-3" onSubmit={async (e) => {
+      e.preventDefault();
+      const scope = restricted ? rows.map((r) => ({ bucketId: r.bucketId, prefixes: r.paths.trim() ? r.paths.split("\n").map((p) => p.trim()).filter(Boolean) : [""] })) : null;
+      await change("/devices/" + encodeURIComponent(device.id), "PATCH", { scope });
+    }}>
+      <label className="flex gap-2"><input type="checkbox" checked={restricted} onChange={(e) => setRestricted(e.target.checked)} /> Restrict to selected buckets</label>
+      {restricted && <>
+        <p className="text-sm text-muted">An empty list blocks all writes. Leave folder paths blank to allow the whole bucket.</p>
+        {rows.map((r, i) => <div key={i} className="grid gap-2 rounded-ctl border border-line p-2">
+          <label className="grid gap-1">Bucket
+            <select className="rounded-ctl border border-line bg-card p-2" required value={r.bucketId} onChange={(e) => setRows(rows.map((v, j) => j === i ? { ...v, bucketId: e.target.value } : v))}>
+              <option value="">Choose a bucket</option>{buckets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1">Folder paths, one per line
+            <textarea className="rounded-ctl border border-line bg-card p-2" value={r.paths} onChange={(e) => setRows(rows.map((v, j) => j === i ? { ...v, paths: e.target.value } : v))} />
+          </label>
+          <Button variant="ghost" className="justify-self-start" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove bucket</Button>
+        </div>)}
+        <Button variant="secondary" className="justify-self-start" onClick={() => setRows([...rows, { bucketId: "", paths: "" }])}>Add bucket</Button>
+      </>}
+      <Button type="submit" variant="secondary" className="justify-self-start">Save device scope</Button>
+    </form>
+  </details>;
+}
+
+function PolicyEditor({ policy }: { policy: Policy }) {
+  const change = useChange();
+  const [mode, setMode] = useState(policy.prefixes === null ? "all" : policy.prefixes.length ? "folders" : "none");
+  const [paths, setPaths] = useState((policy.prefixes ?? []).join("\n"));
+  return <form className="grid gap-2" onSubmit={async (e) => {
+    e.preventDefault();
+    const prefixes = mode === "all" ? null : mode === "none" ? [] : paths.split("\n").map((p) => p.trim()).filter(Boolean);
+    await change("/devices/policies/" + encodeURIComponent(policy.id), "PUT", { prefixes });
+  }}>
+    <label className="grid gap-1">{policy.name}
+      <select className="rounded-ctl border border-line bg-card p-2" value={mode} onChange={(e) => setMode(e.target.value)}>
+        <option value="all">All folders</option><option value="folders">Approved folders</option><option value="none">No device writes</option>
+      </select>
+    </label>
+    {mode === "folders" && <label className="grid gap-1 text-sm">Relative folder paths, one per line
+      <textarea className="rounded-ctl border border-line bg-card p-2" value={paths} required onChange={(e) => setPaths(e.target.value)} />
+    </label>}
+    <Button type="submit" variant="secondary" className="justify-self-start">Save policy</Button>
+  </form>;
+}
+
+export function DevicesPage() {
+  const user = useQuery({ queryKey: queryKeys.me, queryFn: me });
+  const devices = useResource<{ devices: Device[] }>("/devices");
+  const policies = useResource<{ policies: Policy[] }>("/devices/policies");
+  const change = useChange();
+  const [code, setCode] = useState("");
+  return <>
+    <Panel title="Pair a desktop">
+      <p>Generate a one-time code, then enter it in the FlexiBuckets desktop app. Codes expire after 10 minutes.</p>
+      <Action onClick={() => void change<{ code: string }>("/devices/pairings", "POST").then((r) => { if (r) setCode(r.code); })}>Generate pairing code</Action>
+      {code && <p role="status" className="break-all font-mono">{code}</p>}
+    </Panel>
+    <Panel title="Paired devices"><Loading pending={devices.isPending} error={devices.error}>
+      {devices.data?.devices.length === 0 && <p>No devices paired yet.</p>}
+      {devices.data?.devices.map((d) => <div key={d.id} className="flex flex-wrap items-center gap-3 border-t border-line py-2">
+        <span>{d.name} · {d.platform} · {d.revokedAt ? "Revoked" : d.lastSeen ? "Last seen " + new Date(d.lastSeen).toLocaleString() : "Paired"}{user.data?.isAdmin && d.userEmail ? ` · ${d.userEmail}` : ""}</span>
+        {!d.revokedAt && <Action danger onClick={() => confirmAction("Revoke this device?", () => void change("/devices/" + encodeURIComponent(d.id), "DELETE"))}>Revoke</Action>}
+        {!d.revokedAt && user.data?.isAdmin && <ScopeEditor key={JSON.stringify(d.scope)} device={d} buckets={policies.data?.policies ?? []} />}
+      </div>)}
+    </Loading></Panel>
+    <Panel title="Approved folders">
+      <p>Control where devices can write in each bucket. Team admins manage shared buckets.</p>
+      <Loading pending={policies.isPending} error={policies.error}>
+        {policies.data?.policies.length === 0 && <p>No bucket policies to manage.</p>}
+        {policies.data?.policies.map((p) => <PolicyEditor key={p.id + JSON.stringify(p.prefixes)} policy={p} />)}
+      </Loading>
+    </Panel>
+  </>;
+}

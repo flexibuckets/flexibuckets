@@ -21,6 +21,7 @@ import (
 	"github.com/flexibuckets/flexibuckets/server/internal/config"
 	"github.com/flexibuckets/flexibuckets/server/internal/crypto"
 	"github.com/flexibuckets/flexibuckets/server/internal/db"
+	"github.com/flexibuckets/flexibuckets/server/internal/devices"
 	"github.com/flexibuckets/flexibuckets/server/internal/email"
 	"github.com/flexibuckets/flexibuckets/server/internal/files"
 	"github.com/flexibuckets/flexibuckets/server/internal/server"
@@ -198,6 +199,7 @@ func run(log *slog.Logger) error {
 			Email:    email.NewHandler(mailSvc, email.HTTPOptions{Audit: baseAudit, Logger: log, TrustProxy: cfg.TrustProxy}),
 			Settings: settingsHTTP,
 			Backup:   backupHTTP,
+			Devices:  devices.NewHandler(pool, bucketSvc, fileSvc, auditLog, log, cfg.TrustProxy),
 			Audit:    audit.NewHandler(pool, log),
 			System: system.NewHandler(pool, system.Options{Version: version, DeploymentMode: cfg.DeploymentMode,
 				UpdateCheck: cfg.UpdateCheck, Logger: log}),

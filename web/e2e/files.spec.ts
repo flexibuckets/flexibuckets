@@ -186,6 +186,26 @@ test("buckets, uploads, file actions, preview, trash, search and public links", 
   await keyPanel.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("heading", { name: "Renamed key" })).toBeVisible();
   const settingsNav = page.getByRole("navigation", { name: "Settings" });
+  await settingsNav.getByRole("link", { name: "devices" }).click();
+  await page.getByRole("button", { name: "Generate pairing code" }).click();
+  const pairingPanel = page.getByRole("heading", { name: "Pair a desktop" }).locator("..");
+  const code = await pairingPanel.getByRole("status").textContent();
+  const paired = await page.request.post("/api/v2/device/pair", { data: { code, name: "Test laptop", platform: "windows" } });
+  expect(paired.status()).toBe(201);
+  const { token } = await paired.json();
+  await page.reload();
+  await expect(page.getByText(/Test laptop · windows/)).toBeVisible();
+  await page.getByText("Device write scope").click();
+  await page.getByLabel("Restrict to selected buckets").check();
+  await page.getByRole("button", { name: "Save device scope" }).click();
+  await expect.poll(async () => {
+    const r = await page.request.get("/api/v2/device/buckets", { headers: { Authorization: `Bearer ${token}` } });
+    return (await r.json()).buckets.length;
+  }).toBe(0);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Revoke" }).click();
+  await expect(page.getByText(/Test laptop · windows · Revoked/)).toBeVisible();
+  expect((await page.request.get("/api/v2/device/buckets", { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(401);
   await settingsNav.getByRole("link", { name: "webhooks" }).click();
   await expect(page.getByLabel("FILE_UPLOAD", { exact: true })).toBeVisible();
   await settingsNav.getByRole("link", { name: "instance" }).click();

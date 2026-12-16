@@ -48,6 +48,7 @@ type File struct {
 	Type       string    `json:"type"`
 	Size       int64     `json:"size"`
 	Key        string    `json:"key"`
+	ETag       string    `json:"-"` // Populated when an upload completes.
 	UserID     string    `json:"uploadedById"`
 	UploadedBy string    `json:"uploadedBy"`
 	Share      *Share    `json:"share"`
