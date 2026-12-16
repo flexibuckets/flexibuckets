@@ -16,20 +16,26 @@ type Handler struct {
 	log        *slog.Logger
 	trustProxy bool
 	// publicURL is the default CORS origin when the request has none.
-	publicURL string
+	publicURL func() string
 }
 
 type HTTPOptions struct {
 	Logger     *slog.Logger
 	TrustProxy bool
 	PublicURL  string
+	// PublicURLFn, if set, is used instead of PublicURL.
+	PublicURLFn func() string
 }
 
 func NewHandler(svc *Service, o HTTPOptions) *Handler {
 	if o.Logger == nil {
 		o.Logger = slog.Default()
 	}
-	return &Handler{svc: svc, log: o.Logger, trustProxy: o.TrustProxy, publicURL: o.PublicURL}
+	h := &Handler{svc: svc, log: o.Logger, trustProxy: o.TrustProxy, publicURL: func() string { return o.PublicURL }}
+	if o.PublicURLFn != nil {
+		h.publicURL = o.PublicURLFn
+	}
+	return h
 }
 
 // Routes registers the endpoints. require wraps a handler so it needs a
@@ -133,8 +139,8 @@ func (h *Handler) cors(w http.ResponseWriter, r *http.Request) {
 	if len(in.Origins) == 0 {
 		// Default to where the web UI is served from.
 		switch {
-		case h.publicURL != "":
-			in.Origins = []string{h.publicURL}
+		case h.publicURL() != "":
+			in.Origins = []string{h.publicURL()}
 		case r.Header.Get("Origin") != "":
 			in.Origins = []string{r.Header.Get("Origin")}
 		default:

@@ -117,6 +117,16 @@ func (f *fakeStore) Delete(_ context.Context, id string) error {
 	return nil
 }
 
+func (f *fakeStore) ListAll(context.Context) ([]buckets.Credential, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []buckets.Credential
+	for _, c := range f.creds {
+		out = append(out, c)
+	}
+	return out, nil
+}
+
 func (f *fakeStore) Counts(context.Context, string) (buckets.Counts, error) {
 	return buckets.Counts{Files: 3, Folders: 1}, nil
 }

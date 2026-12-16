@@ -37,7 +37,7 @@ func (s *Service) UpdateProfile(ctx context.Context, userID, name string, meta C
 
 // ResetAvailable reports whether "forgot password" can send email.
 func (s *Service) ResetAvailable(ctx context.Context) bool {
-	return s.mailer != nil && s.publicURL != "" && s.mailer.Configured(ctx)
+	return s.mailer != nil && s.siteURL() != "" && s.mailer.Configured(ctx)
 }
 
 // ForgotPassword emails a reset link if the address has an account. It
@@ -76,7 +76,7 @@ func (s *Service) ForgotPassword(ctx context.Context, email string, meta ClientM
 		}
 		// The token is in the fragment, so it isn't sent to the server or
 		// leaked in Referer when the page loads.
-		link := s.publicURL + "/reset-password#token=" + token
+		link := s.siteURL() + "/reset-password#token=" + token
 		if err := s.mailer.SendPasswordReset(ctx, u.Email, u.Name, link, s.resetTTL); err != nil {
 			s.log.Error("password reset email failed", "user", u.ID, "err", err)
 			return
@@ -176,4 +176,11 @@ func (s *Service) AdminResetPassword(ctx context.Context, email string) (string,
 	}
 	s.audit(ctx, u.ID, "USER_PASSWORD_RESET", ClientMeta{UserAgent: "flexibuckets reset-password"})
 	return string(pw), nil
+}
+
+func (s *Service) siteURL() string {
+	if s.publicFn != nil {
+		return strings.TrimRight(s.publicFn(), "/")
+	}
+	return s.publicURL
 }

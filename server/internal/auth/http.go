@@ -42,7 +42,10 @@ type HTTPOptions struct {
 	SecureCookie *bool
 	TrustProxy   bool
 	// PublicURL, if set, is accepted as a request Origin in addition to Host.
-	PublicURL  string
+	PublicURL string
+	// PublicURLs, if set, replaces PublicURL with the origins the server
+	// currently answers on (it changes when an admin sets a domain).
+	PublicURLs func() []string
 	SessionTTL time.Duration
 	Logger     *slog.Logger
 }
@@ -405,7 +408,16 @@ func (h *Handler) originAllowed(r *http.Request, strict bool) bool {
 	if strings.EqualFold(u.Host, r.Host) {
 		return true
 	}
-	return h.opts.PublicURL != "" && strings.EqualFold(strings.TrimRight(origin, "/"), h.opts.PublicURL)
+	origin = strings.TrimRight(origin, "/")
+	if h.opts.PublicURLs != nil {
+		for _, u := range h.opts.PublicURLs() {
+			if strings.EqualFold(origin, u) {
+				return true
+			}
+		}
+		return false
+	}
+	return h.opts.PublicURL != "" && strings.EqualFold(origin, h.opts.PublicURL)
 }
 
 func (h *Handler) secure(r *http.Request) bool {

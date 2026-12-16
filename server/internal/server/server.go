@@ -8,13 +8,16 @@ import (
 	"time"
 
 	"github.com/flexibuckets/flexibuckets/server/internal/apikeys"
+	"github.com/flexibuckets/flexibuckets/server/internal/audit"
 	"github.com/flexibuckets/flexibuckets/server/internal/auth"
+	"github.com/flexibuckets/flexibuckets/server/internal/backup"
 	"github.com/flexibuckets/flexibuckets/server/internal/buckets"
 	"github.com/flexibuckets/flexibuckets/server/internal/email"
 	"github.com/flexibuckets/flexibuckets/server/internal/files"
 	"github.com/flexibuckets/flexibuckets/server/internal/httpx"
 	"github.com/flexibuckets/flexibuckets/server/internal/settings"
 	"github.com/flexibuckets/flexibuckets/server/internal/stats"
+	"github.com/flexibuckets/flexibuckets/server/internal/system"
 	"github.com/flexibuckets/flexibuckets/server/internal/teams"
 	"github.com/flexibuckets/flexibuckets/server/internal/webhooks"
 )
@@ -29,6 +32,9 @@ type Deps struct {
 	Email    *email.Handler
 	Settings *settings.Handler
 	Stats    *stats.Handler
+	Backup   *backup.Handler
+	Audit    *audit.Handler
+	System   *system.Handler
 	Logger   *slog.Logger
 	Version  string
 }
@@ -36,9 +42,19 @@ type Deps struct {
 // New returns the root handler.
 func New(d Deps) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v2/health", func(w http.ResponseWriter, r *http.Request) {
-		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "version": d.Version})
-	})
+	if d.System != nil {
+		d.System.Routes(mux, d.Auth.RequireAdmin)
+	} else {
+		mux.HandleFunc("GET /api/v2/health", func(w http.ResponseWriter, r *http.Request) {
+			httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "version": d.Version})
+		})
+	}
+	if d.Backup != nil {
+		d.Backup.Routes(mux, d.Auth.RequireAdminSession)
+	}
+	if d.Audit != nil {
+		d.Audit.Routes(mux, d.Auth.RequireUser)
+	}
 	d.Auth.Routes(mux)
 	if d.Buckets != nil {
 		d.Buckets.Routes(mux, d.Auth.RequireUser)

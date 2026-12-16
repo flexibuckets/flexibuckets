@@ -76,7 +76,7 @@ type UploadLinkView struct {
 
 // UploadLinkURL is the page visitors open. v1's /upload/<token> must lead
 // there too.
-func (s *Service) UploadLinkURL(token string) string { return s.o.PublicURL + "/u/" + token }
+func (s *Service) UploadLinkURL(token string) string { return s.siteURL() + "/u/" + token }
 
 func splitTypes(t *string) []string {
 	out := []string{}

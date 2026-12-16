@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/flexibuckets/flexibuckets/server/internal/audit"
@@ -32,6 +33,12 @@ type S3 interface {
 	SetCORS(ctx context.Context, c s3x.Conn, origins []string) error
 }
 
+// corsMerger is implemented by S3 clients that can add origins to the
+// bucket's rule; others fall back to SetCORS.
+type corsMerger interface {
+	MergeCORS(ctx context.Context, c s3x.Conn, add []string) ([]string, error)
+}
+
 type liveS3 struct{}
 
 func (liveS3) Verify(ctx context.Context, c s3x.Conn) error { return s3x.Verify(ctx, c) }
@@ -40,6 +47,10 @@ func (liveS3) Usage(ctx context.Context, c s3x.Conn) (s3x.Usage, error) {
 }
 func (liveS3) SetCORS(ctx context.Context, c s3x.Conn, origins []string) error {
 	return s3x.SetCORS(ctx, c, origins)
+}
+
+func (liveS3) MergeCORS(ctx context.Context, c s3x.Conn, add []string) ([]string, error) {
+	return s3x.MergeCORS(ctx, c, add)
 }
 
 // LiveS3 talks to real providers.
@@ -59,6 +70,8 @@ type Service struct {
 	audit  audit.Logger
 	log    *slog.Logger
 	limit  int
+	// corsOrigins: see Options.CORSOrigins.
+	corsOrigins func() []string
 }
 
 type Options struct {
@@ -67,6 +80,9 @@ type Options struct {
 	Logger *slog.Logger
 	// MaxBucketsPerUser caps owned connections (v1 DEFAULT_LIMITS.buckets).
 	MaxBucketsPerUser int
+	// CORSOrigins, if set, gives the origins the web UI is served from; a
+	// new bucket is set up to allow them, so uploads work straight away.
+	CORSOrigins func() []string
 }
 
 func NewService(store Store, cipher *crypto.Cipher, o Options) *Service {
@@ -82,7 +98,7 @@ func NewService(store Store, cipher *crypto.Cipher, o Options) *Service {
 	if o.MaxBucketsPerUser == 0 {
 		o.MaxBucketsPerUser = 20
 	}
-	return &Service{store: store, s3: o.S3, cipher: cipher, audit: o.Audit, log: o.Logger, limit: o.MaxBucketsPerUser}
+	return &Service{store: store, s3: o.S3, cipher: cipher, audit: o.Audit, log: o.Logger, limit: o.MaxBucketsPerUser, corsOrigins: o.CORSOrigins}
 }
 
 // Access is how the user reaches a bucket.
@@ -301,6 +317,15 @@ func (s *Service) Create(ctx context.Context, act Actor, in Input) (View, error)
 		return View{}, err
 	}
 	s.audit.Log(ctx, s.entry(act, "BUCKET_ADD", c, map[string]any{"endpoint": c.Endpoint, "region": c.Region, "provider": c.Provider}))
+	if s.corsOrigins != nil {
+		if origins := s.corsOrigins(); len(origins) > 0 {
+			// Best effort: the bucket is connected either way, and CORS can
+			// be set again from its settings.
+			if res := s.mergeCORS(ctx, c, origins, "bucket added"); res.Error != "" {
+				s.log.Warn("could not set CORS on a new bucket", "bucket", c.Bucket, "err", res.Error)
+			}
+		}
+	}
 	owner := Access{Role: "owner", Permission: FullAccess}
 	return s.view(Row{Credential: c}, owner), nil
 }
@@ -429,6 +454,70 @@ func (s *Service) ConfigureCORS(ctx context.Context, act Actor, id string, origi
 	}
 	s.audit.Log(ctx, s.entry(act, "BUCKET_CORS_UPDATE", r.Credential, map[string]any{"origins": clean}))
 	return CORSResult{Applied: true, Origins: clean}, nil
+}
+
+// CORSSync is what happened to one bucket when its CORS rule was updated.
+type CORSSync struct {
+	BucketID string   `json:"bucketId"`
+	Bucket   string   `json:"bucket"`
+	UserID   string   `json:"userId"`
+	Applied  bool     `json:"applied"`
+	Skipped  bool     `json:"skipped,omitempty"` // the provider has no CORS API
+	Origins  []string `json:"origins,omitempty"`
+	Error    string   `json:"error,omitempty"`
+}
+
+// SyncCORS adds origins to every bucket's CORS rule (keeping the origins
+// each already allows), a few buckets at a time. Used when the domain
+// changes, so uploads from the new address work and old pages keep working.
+func (s *Service) SyncCORS(ctx context.Context, origins []string, reason string) ([]CORSSync, error) {
+	clean, err := cleanOrigins(origins)
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.store.ListAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]CORSSync, len(all))
+	sem := make(chan struct{}, 4)
+	var wg sync.WaitGroup
+	for i, c := range all {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			out[i] = s.mergeCORS(ctx, c, clean, reason)
+		}()
+	}
+	wg.Wait()
+	return out, nil
+}
+
+func (s *Service) mergeCORS(ctx context.Context, c Credential, origins []string, reason string) CORSSync {
+	res := CORSSync{BucketID: c.ID, Bucket: c.Bucket, UserID: c.UserID}
+	if slices.Contains(noCORSProviders, c.Provider) {
+		res.Skipped, res.Error = true, "This provider does not support setting CORS through the S3 API. Set it in the provider's console."
+		return res
+	}
+	conn, err := s.conn(c)
+	if err != nil {
+		res.Error = err.Error()
+		return res
+	}
+	if m, ok := s.s3.(corsMerger); ok {
+		res.Origins, err = m.MergeCORS(ctx, conn, origins)
+	} else {
+		res.Origins, err = origins, s.s3.SetCORS(ctx, conn, origins)
+	}
+	if err != nil {
+		res.Error = err.Error()
+		return res
+	}
+	res.Applied = true
+	s.audit.Log(ctx, s.entry(Actor{UserID: c.UserID}, "BUCKET_CORS_UPDATE", c, map[string]any{"origins": res.Origins, "reason": reason}))
+	return res
 }
 
 func cleanOrigins(in []string) ([]string, error) {

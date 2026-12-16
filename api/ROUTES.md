@@ -26,37 +26,37 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 | [x] | POST | `/api/api-keys/[id]/regenerate` → `POST /api/v2/api-keys/{id}/regenerate` | session only (API keys get 403) |
 | [x] | DELETE | `/api/api-keys/[id]` → `DELETE /api/v2/api-keys/{id}` (`PATCH` renames or sets `expiresAt`) | session only |
 | [x] | GET POST | `/api/api-keys` → `GET POST /api/v2/api-keys` (`readOnly`, `expiresAt`; 50 keys at most) | session only |
-| [ ] | GET | `/api/audit-logs` | session |
+| [x] | GET | `/api/audit-logs` → `GET /api/v2/audit-logs` (yours; team owners and admins see their team's with `teamId`; instance admins `all=1`; others' IPs hidden) | session or key |
 | [x] | GET POST | `/api/auth/[...nextauth]` | replaced by v2 sessions (Auth.js removed) |
 | [x] | POST | `/api/auth/register` → `/api/v2/auth/register` | public (first user is admin, then needs allowSignups) |
 | [x] | POST | `/api/auth/signin` → `/api/v2/auth/login` (+ `logout`, `me`, `setup`) | public, rate-limited |
-| [ ] | POST | `/api/backup/export` | session |
-| [ ] | POST | `/api/backup/import` | session |
+| [x] | POST | `/api/backup/export` → `POST /api/v2/admin/backup/export` (same file format; adds file, folder and share records; keyword ≥ 12 chars) | admin session |
+| [x] | POST | `/api/backup/import` → `POST /api/v2/admin/backup/import` (reads v1 backups; one transaction; secrets re-encrypted with this server's key) | admin session |
 | [x] | DELETE | `/api/buckets/[id]` → `DELETE /api/v2/buckets/{id}` | owner only; disconnects, never deletes objects |
 | [x] | POST | `/api/buckets/check-limit` → limit enforced in `POST /api/v2/buckets` (`MAX_BUCKETS_PER_USER`) | session or API key |
 | [x] | POST | `/api/buckets/cors` → `POST /api/v2/buckets/{id}/cors` | owner only |
 | [x] | GET POST | `/api/buckets/import-objects` → `POST /api/v2/buckets/{id}/import` | full access; skips known keys, so it can be re-run |
-| [ ] | GET | `/api/check-updates` | session |
+| [x] | GET | `/api/check-updates` → `GET /api/v2/admin/updates?force=1` | admin |
 | [x] | POST | `/api/delete-file` → `DELETE /api/v2/files/{id}` (to the trash; `?permanent=1` for good) | full access, or read-write on your own upload |
 | [x] | POST | `/api/delete-shared-file` → `DELETE /api/v2/{files,folders}/{id}/share` | the link's maker, or full access |
-| [ ] | GET | `/api/dns/check` | **none found** |
+| [x] | GET | `/api/dns/check` → `POST /api/v2/settings/domain/check` (DNS, `SERVER_IP`, and whether the domain really reaches this server) | admin session |
 | [x] | GET | `/api/download-folder/[folderId]` → `GET /api/v2/folders/{id}/zip` | read access; streamed, not built in memory |
 | [x] | POST | `/api/download-shared-items` → `GET /api/v2/public/shares/{token}/download?fileId=` and `/zip?folderId=` | token; items must be inside the shared folder |
 | [x] | GET | `/api/download/[shortUrl]` | token (same path; redirects to S3 instead of streaming) |
 | [x] | GET | `/api/download/user-file/[fileid]` → `GET /api/v2/files/{id}/download` (`?redirect=1`, `?inline=1`) | read access |
-| [ ] | POST | `/api/execute-update` | session |
+| [x] | POST | `/api/execute-update` → not ported: it needed the Docker socket in the app (root on the host). `GET /api/v2/admin/updates` says how to update | — |
 | [x] | GET | `/api/files/[id]` → `GET /api/v2/files/{id}` | read access |
 | [x] | POST | `/api/files/team` → `POST /api/v2/buckets/{id}/uploads` (team buckets use the same endpoint) | read-write |
 | [x] | POST | `/api/get-parent-key` → not needed: the server builds object keys | — |
-| [ ] | GET | `/api/health` | **none found** |
+| [x] | GET | `/api/health` → same path and `GET /api/v2/health` (status, database, version only); details at `GET /api/v2/admin/health` | public / admin |
 | [x] | DELETE | `/api/public-upload-links/[linkId]` → `DELETE /api/v2/upload-links/{id}` (`PATCH` edits limits, expiry, `disabled`) | the link's maker, or full access to the bucket |
 | [x] | GET POST | `/api/public-upload-links` → `GET /api/v2/upload-links`, `POST /api/v2/buckets/{id}/upload-links` | read-write on the bucket |
 | [x] | GET | `/api/public-upload/info/[token]` | token (same path and shape); v2: `GET /api/v2/public/upload-links/{token}` |
 | [x] | POST | `/api/public-upload/submit/[token]` → `POST /api/v2/public/upload-links/{token}/uploads` → PUT to S3 → `.../uploads/{id}/complete` (also `GET`, `sign`, `DELETE` to resume or cancel) | token |
 | [x] | POST | `/api/refresh-expiring-shares` → not needed: links without an expiry never expire in v2 | — |
-| [ ] | GET | `/api/session` | session |
-| [x] | GET POST | `/api/settings/domain` → replaced by the `PUBLIC_URL` setting (shown read-only in `GET /api/v2/settings`); not ported | — |
-| [x] | POST | `/api/settings/domain/validate` → not ported, see above | — |
+| [x] | GET | `/api/session` → `GET /api/v2/auth/me` | session or key |
+| [x] | GET POST | `/api/settings/domain` → `GET PUT DELETE /api/v2/settings/domain` (overrides `PUBLIC_URL`; writes the bundled Traefik's route when `TRAEFIK_DYNAMIC_DIR` is set; adds the new origin to every bucket's CORS rule, keeping old ones; `POST /api/v2/settings/domain/cors-sync` reruns it) | admin session |
+| [x] | POST | `/api/settings/domain/validate` → `PUT` validates; `POST /api/v2/settings/domain/check` tests it first | admin session |
 | [x] | GET POST | `/api/settings/email` → `GET PUT DELETE /api/v2/settings/email` | admin session; secrets never returned |
 | [x] | POST | `/api/settings/email/test` → `POST /api/v2/settings/email/test` (`to` defaults to the admin) | admin session |
 | [x] | POST | `/api/share-folder` → `PUT /api/v2/folders/{id}/share` | read-write |
@@ -69,7 +69,7 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 | [x] | DELETE PUT | `/api/teams/[teamId]` → `PATCH`/`DELETE /api/v2/teams/{id}` | edit: admin; delete: owner |
 | [x] | GET POST | `/api/teams` → `GET`/`POST /api/v2/teams` | signed in |
 | [x] | POST | `/api/update-folder-size` → not needed: sizes are kept by the server in the same transaction | — |
-| [ ] | GET | `/api/update-status` | session |
+| [x] | GET | `/api/update-status` → `GET /api/v2/admin/updates` (cached an hour; `UPDATE_CHECK=false` turns it off) | admin |
 | [x] | POST | `/api/upload-file/get-presigned-url` → `POST /api/v2/buckets/{id}/uploads` | read-write; keys never reach the browser |
 | [x] | POST | `/api/upload-file` → `POST /api/v2/buckets/{id}/uploads` (bytes go to S3, not through the server) | read-write |
 | [x] | POST | `/api/upload-file/team-presigned-url` → `POST /api/v2/buckets/{id}/uploads` | read-write |

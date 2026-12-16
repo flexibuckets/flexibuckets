@@ -42,6 +42,18 @@ type Config struct {
 	// can't use webhooks to probe the server's network. Link-local and
 	// cloud metadata addresses stay blocked either way.
 	WebhookAllowPrivate bool
+	// TraefikDynamicDir is the bundled Traefik's file-provider folder (v1's
+	// TRAEFIK_DYNAMIC_DIR). When set in server mode, setting a domain in the
+	// app writes the route there; Traefik picks it up and gets a
+	// certificate. Leave it empty behind Coolify, Dokploy or your own proxy.
+	TraefikDynamicDir string
+	// TraefikServiceURL is where Traefik reaches this server.
+	TraefikServiceURL string
+	// ServerIP is the public address DNS should point at (v1's SERVER_IP);
+	// the domain check compares against it when set.
+	ServerIP string
+	// UpdateCheck lets admins check GitHub for a newer release.
+	UpdateCheck bool
 }
 
 func Load() (Config, error) {
@@ -103,6 +115,14 @@ func Load() (Config, error) {
 		}
 	}
 	c.WebhookAllowPrivate = parseBool(env("WEBHOOK_ALLOW_PRIVATE", "false"))
+	c.TraefikDynamicDir = os.Getenv("TRAEFIK_DYNAMIC_DIR")
+	port := "3000"
+	if i := strings.LastIndex(c.ListenAddr, ":"); i >= 0 && i < len(c.ListenAddr)-1 {
+		port = c.ListenAddr[i+1:]
+	}
+	c.TraefikServiceURL = env("TRAEFIK_SERVICE_URL", "http://app:"+port)
+	c.ServerIP = os.Getenv("SERVER_IP")
+	c.UpdateCheck = parseBool(env("UPDATE_CHECK", "true"))
 	return c, errors.Join(errs...)
 }
 

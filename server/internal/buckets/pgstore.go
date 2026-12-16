@@ -118,6 +118,23 @@ func (s *pgStore) Update(ctx context.Context, c Credential) (Credential, error) 
 // File and Folder; TeamSharedBucket and PublicUploadLink cascade from
 // S3Credential. File and Folder reference S3Credential with RESTRICT, so
 // they go first.
+func (s *pgStore) ListAll(ctx context.Context) ([]Credential, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+credCols+` FROM "S3Credential" c ORDER BY c."createdAt", c."id"`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Credential
+	for rows.Next() {
+		c, err := scanCred(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
 func (s *pgStore) Delete(ctx context.Context, id string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM "File" WHERE "s3CredentialId" = $1`, id); err != nil {

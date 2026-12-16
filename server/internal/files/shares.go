@@ -88,7 +88,14 @@ type ShareView struct {
 
 // ShareURL is the page a link opens. The web UI serves it; v1's
 // /shared/<token> and /shared/folder/<token> pages lead there too.
-func (s *Service) ShareURL(token string) string { return s.o.PublicURL + "/s/" + token }
+func (s *Service) ShareURL(token string) string { return s.siteURL() + "/s/" + token }
+
+func (s *Service) siteURL() string {
+	if s.o.PublicURLFn != nil {
+		return s.o.PublicURLFn()
+	}
+	return s.o.PublicURL
+}
 
 func (s *Service) shareView(r ShareRow) ShareView {
 	v := ShareView{Token: r.Token, URL: s.ShareURL(r.Token), Kind: r.Kind, ItemID: r.ItemID, Name: r.ItemName,

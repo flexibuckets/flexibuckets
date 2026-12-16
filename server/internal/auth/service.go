@@ -47,6 +47,7 @@ type Service struct {
 
 	mailer    ResetMailer
 	publicURL string
+	publicFn  func() string
 	resetTTL  time.Duration
 }
 
@@ -61,7 +62,9 @@ type Options struct {
 	// long a reset link works (default 1h).
 	Mailer    ResetMailer
 	PublicURL string
-	ResetTTL  time.Duration
+	// PublicURLFn, if set, is used instead of PublicURL.
+	PublicURLFn func() string
+	ResetTTL    time.Duration
 }
 
 func NewService(store Store, o Options) *Service {
@@ -92,6 +95,7 @@ func NewService(store Store, o Options) *Service {
 
 		mailer:    o.Mailer,
 		publicURL: strings.TrimRight(o.PublicURL, "/"),
+		publicFn:  o.PublicURLFn,
 		resetTTL:  o.ResetTTL,
 	}
 }

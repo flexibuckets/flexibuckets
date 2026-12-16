@@ -79,4 +79,6 @@ type Store interface {
 	// records for it. Objects in the bucket are not touched.
 	Delete(ctx context.Context, id string) error
 	Counts(ctx context.Context, id string) (Counts, error)
+	// ListAll returns every connected bucket (for instance-wide jobs).
+	ListAll(ctx context.Context) ([]Credential, error)
 }

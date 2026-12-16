@@ -119,6 +119,8 @@ type Options struct {
 
 	// PublicURL is where the web UI is served, for building share links.
 	PublicURL string
+	// PublicURLFn, if set, is used instead of PublicURL.
+	PublicURLFn func() string
 	// TrashRetention is how long deleted items wait in the trash before
 	// their objects are deleted. 0 means 30 days; negative turns the trash
 	// off, so deletes are final.

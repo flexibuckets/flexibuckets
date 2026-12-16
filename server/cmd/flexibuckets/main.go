@@ -16,6 +16,7 @@ import (
 	"github.com/flexibuckets/flexibuckets/server/internal/apikeys"
 	"github.com/flexibuckets/flexibuckets/server/internal/audit"
 	"github.com/flexibuckets/flexibuckets/server/internal/auth"
+	"github.com/flexibuckets/flexibuckets/server/internal/backup"
 	"github.com/flexibuckets/flexibuckets/server/internal/buckets"
 	"github.com/flexibuckets/flexibuckets/server/internal/config"
 	"github.com/flexibuckets/flexibuckets/server/internal/crypto"
@@ -24,7 +25,9 @@ import (
 	"github.com/flexibuckets/flexibuckets/server/internal/files"
 	"github.com/flexibuckets/flexibuckets/server/internal/server"
 	"github.com/flexibuckets/flexibuckets/server/internal/settings"
+	"github.com/flexibuckets/flexibuckets/server/internal/site"
 	"github.com/flexibuckets/flexibuckets/server/internal/stats"
+	"github.com/flexibuckets/flexibuckets/server/internal/system"
 	"github.com/flexibuckets/flexibuckets/server/internal/teams"
 	"github.com/flexibuckets/flexibuckets/server/internal/webhooks"
 )
@@ -105,9 +108,11 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
+	// The public URL is PUBLIC_URL until an admin sets a domain in the app.
+	pub := site.New(cfg.PublicURL)
 	mailSvc := email.NewService(pool, email.Options{Cipher: cipher, Logger: log})
 	authSvc := auth.NewService(auth.NewPGStore(pool), auth.Options{SessionTTL: cfg.SessionTTL, Logger: log,
-		Mailer: mailSvc, PublicURL: cfg.PublicURL})
+		Mailer: mailSvc, PublicURLFn: pub.URL})
 	go authSvc.CleanupLoop(ctx, 10*time.Minute)
 
 	var secure *bool
@@ -122,7 +127,7 @@ func run(log *slog.Logger) error {
 	authHTTP := auth.NewHandler(authSvc, auth.HTTPOptions{
 		SecureCookie: secure,
 		TrustProxy:   cfg.TrustProxy,
-		PublicURL:    cfg.PublicURL,
+		PublicURLs:   pub.Origins,
 		SessionTTL:   cfg.SessionTTL,
 		Logger:       log,
 	})
@@ -139,10 +144,11 @@ func run(log *slog.Logger) error {
 		Audit:             auditLog,
 		Logger:            log,
 		MaxBucketsPerUser: cfg.MaxBucketsPerUser,
+		CORSOrigins:       pub.Origins,
 	})
-	bucketHTTP := buckets.NewHandler(bucketSvc, buckets.HTTPOptions{Logger: log, TrustProxy: cfg.TrustProxy, PublicURL: cfg.PublicURL})
+	bucketHTTP := buckets.NewHandler(bucketSvc, buckets.HTTPOptions{Logger: log, TrustProxy: cfg.TrustProxy, PublicURLFn: pub.URL})
 
-	fileSvc := files.NewService(files.NewPGStore(pool), bucketSvc, files.Options{Audit: auditLog, Logger: log, PublicURL: cfg.PublicURL, TrashRetention: trashRetention(cfg.TrashRetention)})
+	fileSvc := files.NewService(files.NewPGStore(pool), bucketSvc, files.Options{Audit: auditLog, Logger: log, PublicURLFn: pub.URL, TrashRetention: trashRetention(cfg.TrashRetention)})
 	go fileSvc.SweepLoop(ctx, 15*time.Minute)
 	fileHTTP := files.NewHandler(fileSvc, files.HTTPOptions{Logger: log, TrustProxy: cfg.TrustProxy})
 	teamHTTP := teams.NewHandler(teams.NewService(pool, teams.Options{Audit: auditLog, Logger: log}),
@@ -150,16 +156,34 @@ func run(log *slog.Logger) error {
 	keyHTTP := apikeys.NewHandler(apikeys.NewService(pool, apikeys.Options{Audit: auditLog, Logger: log}),
 		apikeys.HTTPOptions{Logger: log, TrustProxy: cfg.TrustProxy})
 
+	settingsHTTP := settings.NewHandler(pool, settings.Options{
+		Server: settings.Server{Version: version, PublicURL: cfg.PublicURL, DeploymentMode: cfg.DeploymentMode,
+			TrashRetentionHours: int(cfg.TrashRetention / time.Hour), MaxBucketsPerUser: cfg.MaxBucketsPerUser,
+			WebhookAllowPrivate: cfg.WebhookAllowPrivate},
+		EmailConfigured: mailSvc.Configured, Audit: baseAudit, Logger: log, TrustProxy: cfg.TrustProxy,
+		Domain: settings.DomainOptions{Site: pub, TraefikDir: traefikDir(cfg), TraefikService: cfg.TraefikServiceURL, ServerIP: cfg.ServerIP,
+			SyncCORS: bucketSvc.SyncCORS},
+	})
+	if err := settingsHTTP.InitDomain(ctx); err != nil {
+		return fmt.Errorf("loading the domain setting: %w", err)
+	}
+	backupHTTP := backup.NewHandler(backup.NewService(pool, backup.Options{Cipher: cipher, Version: version, Audit: baseAudit,
+		Logger: log, TrustProxy: cfg.TrustProxy, OnImport: func(ctx context.Context) {
+			if err := settingsHTTP.InitDomain(ctx); err != nil {
+				log.Warn("reloading the domain after import", "err", err)
+			}
+		}}))
+
 	srv := &http.Server{
 		Addr: cfg.ListenAddr,
 		Handler: server.New(server.Deps{Auth: authHTTP, Buckets: bucketHTTP, Files: fileHTTP, Teams: teamHTTP, APIKeys: keyHTTP,
 			Webhooks: webhooks.NewHandler(hookSvc, webhooks.HTTPOptions{Logger: log, TrustProxy: cfg.TrustProxy}),
 			Email:    email.NewHandler(mailSvc, email.HTTPOptions{Audit: baseAudit, Logger: log, TrustProxy: cfg.TrustProxy}),
-			Settings: settings.NewHandler(pool, settings.Options{
-				Server: settings.Server{Version: version, PublicURL: cfg.PublicURL, DeploymentMode: cfg.DeploymentMode,
-					TrashRetentionHours: int(cfg.TrashRetention / time.Hour), MaxBucketsPerUser: cfg.MaxBucketsPerUser,
-					WebhookAllowPrivate: cfg.WebhookAllowPrivate},
-				EmailConfigured: mailSvc.Configured, Audit: baseAudit, Logger: log, TrustProxy: cfg.TrustProxy}),
+			Settings: settingsHTTP,
+			Backup:   backupHTTP,
+			Audit:    audit.NewHandler(pool, log),
+			System: system.NewHandler(pool, system.Options{Version: version, DeploymentMode: cfg.DeploymentMode,
+				UpdateCheck: cfg.UpdateCheck, Logger: log}),
 			Stats: stats.NewHandler(stats.NewService(pool, version, nil), log), Logger: log, Version: version}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
@@ -191,4 +215,13 @@ func trashRetention(d time.Duration) time.Duration {
 		return -1
 	}
 	return d
+}
+
+// traefikDir is where to write the bundled Traefik's route: only in server
+// mode, where the install script runs Traefik next to the app.
+func traefikDir(cfg config.Config) string {
+	if cfg.DeploymentMode != "server" {
+		return ""
+	}
+	return cfg.TraefikDynamicDir
 }

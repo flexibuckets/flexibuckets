@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -224,25 +225,69 @@ func MeasureUsage(ctx context.Context, c Conn, maxObjects int64, timeout time.Du
 	return u, nil
 }
 
-// SetCORS lets the given browser origins upload and download directly,
-// which presigned uploads need.
+// corsRuleID marks the rule FlexiBuckets owns; other rules in the bucket's
+// CORS config are left as they are.
+const corsRuleID = "flexibuckets"
+
+// MaxCORSOrigins caps FlexiBuckets' rule.
+const MaxCORSOrigins = 10
+
+// SetCORS makes FlexiBuckets' rule allow exactly the given browser origins
+// (presigned uploads need it), keeping any other rules in the bucket.
 func SetCORS(ctx context.Context, c Conn, origins []string) error {
+	_, err := putCORS(ctx, c, func([]string) []string { return origins })
+	return err
+}
+
+// MergeCORS adds origins to FlexiBuckets' rule and keeps the ones it
+// already allows, so pages on an old domain keep working. The new origins
+// come first; past MaxCORSOrigins the oldest are dropped. It returns the
+// rule's origins after the change.
+func MergeCORS(ctx context.Context, c Conn, add []string) ([]string, error) {
+	return putCORS(ctx, c, func(have []string) []string {
+		out := []string{}
+		for _, o := range append(append([]string{}, add...), have...) {
+			if o != "" && !slices.Contains(out, o) {
+				out = append(out, o)
+			}
+		}
+		if len(out) > MaxCORSOrigins {
+			out = out[:MaxCORSOrigins]
+		}
+		return out
+	})
+}
+
+func putCORS(ctx context.Context, c Conn, origins func(have []string) []string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	cl, err := Client(c, 1)
 	if err != nil {
-		return &Error{"bad_endpoint", "The endpoint is not valid.", err}
+		return nil, &Error{"bad_endpoint", "The endpoint is not valid.", err}
 	}
-	cfg := cors.NewConfig([]cors.Rule{{
-		ID:            "flexibuckets",
-		AllowedOrigin: origins,
+	var keep []cors.Rule
+	var have []string
+	// Some keys may set CORS but not read it; then only our rule is written.
+	if cur, err := cl.GetBucketCors(ctx, c.Bucket); err == nil && cur != nil {
+		for _, r := range cur.CORSRules {
+			if r.ID == corsRuleID {
+				have = r.AllowedOrigin
+			} else {
+				keep = append(keep, r)
+			}
+		}
+	}
+	list := origins(have)
+	cfg := cors.NewConfig(append(keep, cors.Rule{
+		ID:            corsRuleID,
+		AllowedOrigin: list,
 		AllowedMethod: []string{"GET", "PUT", "POST", "DELETE", "HEAD"},
 		AllowedHeader: []string{"*"},
 		ExposeHeader:  []string{"ETag", "Content-Length", "Content-Type", "Last-Modified", "x-amz-request-id"},
 		MaxAgeSeconds: 3600,
-	}})
+	}))
 	if err := cl.SetBucketCors(ctx, c.Bucket, cfg); err != nil {
-		return Explain(err, c.Bucket)
+		return nil, Explain(err, c.Bucket)
 	}
-	return nil
+	return list, nil
 }
