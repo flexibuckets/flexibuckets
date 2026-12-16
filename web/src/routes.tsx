@@ -1,6 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
 import {
-  Link,
   Outlet,
   createRootRouteWithContext,
   createRoute,
@@ -14,6 +13,11 @@ import { getSetup, me } from "@/api/auth";
 import { ApiError, queryKeys } from "@/api/client";
 import { Logo } from "@/components/ui/logo";
 import { AppShell } from "@/features/shell/app-shell";
+import { ForgotScreen } from "@/features/auth/forgot";
+import { RegisterScreen } from "@/features/auth/register";
+import { ResetScreen } from "@/features/auth/reset";
+import { SetupScreen } from "@/features/auth/setup";
+import { SigninScreen } from "@/features/auth/signin";
 import { Home, NotFound } from "@/features/home/home";
 
 export type RouterContext = { queryClient: QueryClient };
@@ -58,21 +62,6 @@ function RootError({ error }: ErrorComponentProps) {
   );
 }
 
-// Task 5 replaces these with the real auth screens.
-function AuthPlaceholder({ title }: { title: string }) {
-  return (
-    <div className="grid min-h-screen place-items-center bg-bg text-fg">
-      <div className="grid justify-items-center gap-3">
-        <Logo />
-        <h1 className="font-serif text-2xl">{title}</h1>
-        <Link to="/signin" className="text-sm text-accent">
-          Sign in
-        </Link>
-      </div>
-    </div>
-  );
-}
-
 const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: Outlet,
   errorComponent: RootError,
@@ -112,7 +101,7 @@ const setupRoute = createRoute({
   beforeLoad: ({ context }) => {
     if (!context.session.setup.needsSetup) throw redirect({ to: "/signin" });
   },
-  component: () => <AuthPlaceholder title="Set up FlexiBuckets" />,
+  component: SetupScreen,
 });
 
 /** Every public screen except /setup is unreachable until the first account exists. */
@@ -127,28 +116,33 @@ const signinRoute = createRoute({
     next: typeof s.next === "string" ? s.next : undefined,
   }),
   beforeLoad: needsSetupGuard,
-  component: () => <AuthPlaceholder title="Sign in" />,
+  component: function Signin() {
+    const { session } = signinRoute.useRouteContext();
+    return <SigninScreen setup={session.setup} next={signinRoute.useSearch().next} />;
+  },
 });
 
 const registerRoute = createRoute({
   getParentRoute: () => publicLayout,
   path: "/register",
   beforeLoad: needsSetupGuard,
-  component: () => <AuthPlaceholder title="Create your account" />,
+  component: function Register() {
+    return <RegisterScreen setup={registerRoute.useRouteContext().session.setup} />;
+  },
 });
 
 const forgotRoute = createRoute({
   getParentRoute: () => publicLayout,
   path: "/forgot-password",
   beforeLoad: needsSetupGuard,
-  component: () => <AuthPlaceholder title="Forgot password" />,
+  component: ForgotScreen,
 });
 
 const resetRoute = createRoute({
   getParentRoute: () => publicLayout,
   path: "/reset-password",
   beforeLoad: needsSetupGuard,
-  component: () => <AuthPlaceholder title="Reset password" />,
+  component: ResetScreen,
 });
 
 const routeTree = rootRoute.addChildren([
