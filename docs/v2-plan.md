@@ -36,7 +36,7 @@ Bytes: clients ⇄ S3 directly via presigned (multipart) URLs; server only signs
 - `server/`: Go. `cmd/flexibuckets`, `internal/{auth,buckets,files,shares,teams,audit,webhooks,email,crypto,s3x,sync}`. Use chi or the stdlib mux, pgx plus sqlc (typed queries against the existing tables), goose for migrations and minio-go for S3.
 - `web/`: Astro. `src/pages` for marketing and docs (Starlight). `src/app` holds the React SPA island, with components moved over from `src/components/**`. Use TanStack Query with an API client generated from OpenAPI.
 - `desktop/`: Wails tray app. It imports `server/internal/sync`'s client engine (shared Go code).
-- `mobile/`: Expo app. Background upload uses `expo-background-task` with native upload sessions.
+- `mobile/`: Expo/React Native app with native transfer and media modules. See the [mobile app plan](mobile-app-plan.md) for the platform comparison and feasibility gates.
 - `api/openapi.yaml`: seeded from the existing `next.openapi.json`.
 
 ## Compatibility contract (must hold for in-place upgrade)
@@ -82,6 +82,7 @@ Implementation is in `desktop/`, `server/internal/sync/client/` and `server/inte
 **Phase 5: Mobile backup (Expo)**
 - Pairing via QR code, camera-roll and folder backup, Wi-Fi/charging-only toggles, a basic browse/download view.
 - Accept OS limits: iOS background time is opportunistic, so be honest about it in the UI.
+- Follow the [mobile app plan](mobile-app-plan.md) for native transfer modules, scoped read access and physical-device verification.
 
 ## Drive/OneDrive/Nextcloud parity: gaps to schedule
 
