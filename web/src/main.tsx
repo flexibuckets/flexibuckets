@@ -1,21 +1,17 @@
 import { StrictMode, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { Toaster } from "sonner";
 
 import "./styles.css";
-import { ApiError, setUnauthorizedHandler } from "./api/client";
+import { setUnauthorizedHandler } from "./api/client";
+import { queryClient } from "./lib/query-client";
 import { applyTheme, getTheme } from "./lib/theme";
 import { createAppRouter, handleUnauthorized } from "./routes";
 
 applyTheme(getTheme());
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2 },
-  },
-});
 const router = createAppRouter(queryClient);
 
 setUnauthorizedHandler(() => handleUnauthorized(queryClient, router));

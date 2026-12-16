@@ -52,6 +52,8 @@ type Entry = {
   controllers: Set<AbortController>;
   samples: { t: number; loaded: number }[];
   signing?: Promise<void>;
+  starting?: Promise<void>;
+  completing?: Promise<FileItem>;
   /** Bumped by pause, cancel and failure so a stale run stops at its next step. */
   run: number;
   cancelled: boolean;
@@ -228,16 +230,13 @@ export class UploadEngine {
       if (e.run !== run) throw new Stopped();
     };
     try {
-      await this.prepare(e, check);
-      e.samples = [{ t: this.now(), loaded: this.loadedOf(e) }];
-      await this.transfer(e, this.missing(e), check);
-      const file = await this.finish(e, check);
-      e.job.status = "done";
-      e.job.fileId = file.id;
-      e.job.loaded = e.job.size;
-      e.job.speed = 0;
-      e.job.eta = null;
-      this.persist.removeSaved(e.upload!.id);
+      // A complete already sent (before a pause) decides the outcome; don't upload again.
+      if (!e.completing) {
+        await this.prepare(e, check);
+        e.samples = [{ t: this.now(), loaded: this.loadedOf(e) }];
+        await this.transfer(e, this.missing(e), check);
+      }
+      await this.finish(e, check);
     } catch (err) {
       if (e.run !== run) return;
       this.stop(e);
@@ -250,35 +249,10 @@ export class UploadEngine {
 
   /** Start a session, or find out what an existing one still needs. */
   private async prepare(e: Entry, check: () => void): Promise<void> {
-    const file = e.file!;
     if (!e.upload && !e.job.uploadId) {
-      const input: StartUploadInput = {
-        name: file.name,
-        size: file.size,
-        folderId: e.job.folderId,
-        onConflict: "rename",
-      };
-      if (file.type) input.type = file.type;
-      const up = await this.api.startUpload(e.job.bucketId, input);
-      if (e.cancelled) {
-        this.api.abortUpload(up.id).catch(() => {});
-        throw new Stopped();
-      }
-      e.upload = up;
-      e.job.uploadId = up.id;
-      e.done.clear();
-      this.storeUrls(e, up);
-      if (up.mode === "multipart") {
-        this.persist.saveUpload({
-          uploadId: up.id,
-          bucketId: e.job.bucketId,
-          folderId: e.job.folderId,
-          name: file.name,
-          size: file.size,
-          lastModified: file.lastModified,
-          startedAt: this.now(),
-        });
-      }
+      // One start per job: a run resumed while the first start is pending waits for it.
+      e.starting ??= this.start(e);
+      await e.starting;
       check();
       return;
     }
@@ -293,12 +267,15 @@ export class UploadEngine {
       up = await this.api.getUpload(e.job.uploadId!);
     } catch (err) {
       check();
-      if (err instanceof ApiError && (err.status === 404 || err.code === "no_such_upload")) {
-        // The session is gone: start over with a new one.
-        this.persist.removeSaved(e.job.uploadId!);
-        e.upload = undefined;
-        e.job.uploadId = undefined;
+      if (err instanceof ApiError && err.code === "no_such_upload") {
+        // The provider dropped the multipart upload: start over with a new one.
+        this.forget(e);
         return this.prepare(e, check);
+      }
+      if (err instanceof ApiError && err.status === 404) {
+        // Expired, aborted or already completed: uploading again could make a duplicate.
+        this.forget(e);
+        throw new JobError("not_found", "This upload is no longer available.");
       }
       throw err;
     }
@@ -307,6 +284,48 @@ export class UploadEngine {
     e.urls.clear();
     e.done = new Set(up.mode === "multipart" ? (up.uploaded ?? []).map((p) => p.number) : []);
     e.job.loaded = this.loadedOf(e);
+  }
+
+  /** Start the job's session and attach it to the entry, whichever run is current when it arrives. */
+  private async start(e: Entry): Promise<void> {
+    const file = e.file!;
+    const input: StartUploadInput = { name: file.name, size: file.size, folderId: e.job.folderId, onConflict: "rename" };
+    if (file.type) input.type = file.type;
+    let up: Upload;
+    try {
+      up = await this.api.startUpload(e.job.bucketId, input);
+    } catch (err) {
+      e.starting = undefined;
+      throw err;
+    }
+    if (e.cancelled) {
+      this.api.abortUpload(up.id).catch(() => {});
+      return;
+    }
+    e.upload = up;
+    e.job.uploadId = up.id;
+    e.done.clear();
+    this.storeUrls(e, up);
+    if (up.mode === "multipart") {
+      this.persist.saveUpload({
+        uploadId: up.id,
+        bucketId: e.job.bucketId,
+        folderId: e.job.folderId,
+        name: file.name,
+        size: file.size,
+        lastModified: file.lastModified,
+        startedAt: Date.now(),
+      });
+    }
+    this.emit();
+  }
+
+  /** Drop the entry's session so the next start makes a new one. */
+  private forget(e: Entry): void {
+    this.persist.removeSaved(e.job.uploadId!);
+    e.upload = undefined;
+    e.job.uploadId = undefined;
+    e.starting = undefined;
   }
 
   private missing(e: Entry): number[] {
@@ -422,13 +441,12 @@ export class UploadEngine {
   }
 
   /** Complete; on upload_incomplete, send the missing parts once more and try again. */
-  private async finish(e: Entry, check: () => void): Promise<FileItem> {
+  private async finish(e: Entry, check: () => void): Promise<void> {
     let retried = false;
     for (;;) {
       try {
-        const file = await this.api.completeUpload(e.upload!.id);
-        check();
-        return file;
+        await this.complete(e);
+        return;
       } catch (err) {
         check();
         if (!retried && err instanceof ApiError && err.status === 409 && err.code === "upload_incomplete") {
@@ -442,6 +460,36 @@ export class UploadEngine {
         throw err;
       }
     }
+  }
+
+  /**
+   * The one in-flight complete call. Its success marks the job done even if the run that
+   * sent it was paused meanwhile: the file exists, and a second complete would 404.
+   */
+  private complete(e: Entry): Promise<FileItem> {
+    if (!e.completing) {
+      const p = this.api.completeUpload(e.upload!.id);
+      e.completing = p;
+      p.then(
+        (file) => this.landed(e, file),
+        () => {},
+      ).finally(() => {
+        if (e.completing === p) e.completing = undefined;
+      });
+    }
+    return e.completing;
+  }
+
+  private landed(e: Entry, file: FileItem): void {
+    if (e.cancelled) return;
+    e.job.status = "done";
+    e.job.error = undefined;
+    e.job.fileId = file.id;
+    e.job.loaded = e.job.size;
+    e.job.speed = 0;
+    e.job.eta = null;
+    this.persist.removeSaved(e.upload!.id);
+    this.pump();
   }
 
   private progress(e: Entry): void {

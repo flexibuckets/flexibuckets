@@ -536,6 +536,189 @@ describe("UploadEngine", () => {
   });
 });
 
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+describe("UploadEngine races (fix round 1)", () => {
+  /** startUpload calls stay pending until the test releases them. */
+  function heldStarts(api: ReturnType<typeof fakeApi>["api"]) {
+    const real = api.startUpload.getMockImplementation()!;
+    const held: { release: () => Promise<void> }[] = [];
+    api.startUpload.mockImplementation((bucketId: string, input: StartUploadInput) => {
+      const d = deferred<Awaited<ReturnType<typeof real>>>();
+      const result = real(bucketId, input); // allocates the session id now, in call order
+      held.push({
+        release: async () => {
+          d.resolve(await result);
+          await flush();
+        },
+      });
+      return d.promise;
+    });
+    return held;
+  }
+
+  it("pause and resume during startUpload reuse the one pending session", async () => {
+    const { api } = fakeApi();
+    const held = heldStarts(api);
+    const put = new FakePut(() => "ok");
+    const engine = engineWith(api, put);
+    const [id] = engine.add([{ file: fakeFile("big.bin", 100 * MiB), bucketId: "b1", folderId: null }]);
+    await flush();
+    engine.pause(id);
+    engine.resume(id);
+    engine.pause(id);
+    engine.resume(id);
+    await flush();
+    expect(held).toHaveLength(1);
+
+    await held[0].release();
+    await drain(put);
+    await flush();
+
+    expect(api.startUpload).toHaveBeenCalledTimes(1);
+    expect(api.abortUpload).not.toHaveBeenCalled();
+    expect(api.getUpload).not.toHaveBeenCalled();
+    expect(api.completeUpload).toHaveBeenCalledTimes(1);
+    expect(api.completeUpload).toHaveBeenCalledWith("up1");
+    expect(put.calls).toHaveLength(7);
+    expect(engine.getSnapshot()[0]).toMatchObject({ status: "done", uploadId: "up1" });
+    expect(listSaved()).toEqual([]);
+  });
+
+  it("a session that arrives after a pause is kept and used on resume", async () => {
+    const { api } = fakeApi();
+    const held = heldStarts(api);
+    const put = new FakePut(() => "ok");
+    const engine = engineWith(api, put);
+    const [id] = engine.add([{ file: fakeFile("big.bin", 100 * MiB), bucketId: "b1", folderId: null }]);
+    await flush();
+    engine.pause(id);
+    await held[0].release();
+
+    expect(engine.getSnapshot()[0]).toMatchObject({ status: "paused", uploadId: "up1" });
+    expect(listSaved().map((s) => s.uploadId)).toEqual(["up1"]);
+    expect(put.calls).toHaveLength(0);
+
+    engine.resume(id);
+    await drain(put);
+    await flush();
+    expect(api.startUpload).toHaveBeenCalledTimes(1);
+    expect(api.abortUpload).not.toHaveBeenCalled();
+    expect(api.completeUpload).toHaveBeenCalledWith("up1");
+    expect(engine.getSnapshot()[0].status).toBe("done");
+  });
+
+  it("a pause during completeUpload does not discard a successful complete", async () => {
+    const { api } = fakeApi();
+    const d = deferred<FileItem>();
+    api.completeUpload.mockReturnValueOnce(d.promise);
+    const put = new FakePut(() => "ok");
+    const engine = engineWith(api, put);
+    const [id] = engine.add([{ file: fakeFile("big.bin", 100 * MiB), bucketId: "b1", folderId: null }]);
+    await drain(put);
+    await flush();
+    expect(api.completeUpload).toHaveBeenCalledTimes(1);
+
+    engine.pause(id);
+    await flush();
+    d.resolve({ id: "file-up1" } as FileItem);
+    await flush();
+
+    const job = engine.getSnapshot()[0];
+    expect(job).toMatchObject({ status: "done", fileId: "file-up1", loaded: 100 * MiB });
+    expect(listSaved()).toEqual([]);
+    engine.resume(id);
+    await flush();
+    expect(api.getUpload).not.toHaveBeenCalled();
+    expect(api.startUpload).toHaveBeenCalledTimes(1);
+    expect(put.calls).toHaveLength(7);
+  });
+
+  it("resume while completeUpload is still pending waits for that complete", async () => {
+    const { api } = fakeApi();
+    const d = deferred<FileItem>();
+    api.completeUpload.mockReturnValueOnce(d.promise);
+    const put = new FakePut(() => "ok");
+    const engine = engineWith(api, put);
+    const [id] = engine.add([{ file: fakeFile("big.bin", 100 * MiB), bucketId: "b1", folderId: null }]);
+    await drain(put);
+    await flush();
+    engine.pause(id);
+    engine.resume(id);
+    await flush();
+    d.resolve({ id: "file-up1" } as FileItem);
+    await flush();
+
+    expect(api.completeUpload).toHaveBeenCalledTimes(1);
+    expect(api.getUpload).not.toHaveBeenCalled();
+    expect(api.startUpload).toHaveBeenCalledTimes(1);
+    expect(put.calls).toHaveLength(7);
+    expect(engine.getSnapshot()[0]).toMatchObject({ status: "done", fileId: "file-up1" });
+  });
+
+  it("a 404 from getUpload on resume errors instead of uploading a duplicate", async () => {
+    const { api } = fakeApi();
+    const put = new FakePut();
+    const engine = engineWith(api, put);
+    const [id] = engine.add([{ file: fakeFile("big.bin", 100 * MiB), bucketId: "b1", folderId: null }]);
+    await flush();
+    engine.pause(id);
+    await flush();
+    api.getUpload.mockRejectedValueOnce(new ApiError(404, "Not found", "not_found"));
+    engine.resume(id);
+    await flush();
+
+    expect(api.startUpload).toHaveBeenCalledTimes(1);
+    const job = engine.getSnapshot()[0];
+    expect(job.status).toBe("error");
+    expect(job.error).toEqual({ code: "not_found", message: "This upload is no longer available." });
+    expect(put.pending).toHaveLength(0);
+  });
+
+  it("starts a new session when the provider dropped the multipart upload", async () => {
+    const { api } = fakeApi();
+    const put = new FakePut();
+    const engine = engineWith(api, put);
+    const [id] = engine.add([{ file: fakeFile("big.bin", 100 * MiB), bucketId: "b1", folderId: null }]);
+    await flush();
+    engine.pause(id);
+    await flush();
+    api.getUpload.mockRejectedValueOnce(new ApiError(502, "Upload not found", "no_such_upload"));
+    engine.resume(id);
+    await drain(put);
+    await flush();
+
+    expect(api.startUpload).toHaveBeenCalledTimes(2);
+    expect(api.completeUpload).toHaveBeenCalledWith("up2");
+    expect(engine.getSnapshot()[0]).toMatchObject({ status: "done", uploadId: "up2" });
+    expect(listSaved()).toEqual([]);
+  });
+
+  it("cancel during startUpload aborts the session once it arrives", async () => {
+    const { api } = fakeApi();
+    const held = heldStarts(api);
+    const put = new FakePut(() => "ok");
+    const engine = engineWith(api, put);
+    const [id] = engine.add([{ file: fakeFile("big.bin", 100 * MiB), bucketId: "b1", folderId: null }]);
+    await flush();
+    engine.cancel(id);
+    await held[0].release();
+
+    expect(api.abortUpload).toHaveBeenCalledWith("up1");
+    expect(put.calls).toHaveLength(0);
+    expect(listSaved()).toEqual([]);
+    expect(engine.getSnapshot()).toEqual([]);
+  });
+});
+
 describe("persist", () => {
   it("drops entries older than 7 days on read", () => {
     vi.setSystemTime(new Date("2026-12-16T00:00:00Z"));
