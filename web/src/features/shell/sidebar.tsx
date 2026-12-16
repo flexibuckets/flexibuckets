@@ -65,6 +65,7 @@ export function Sidebar({ onNavigate, className }: { onNavigate?: () => void; cl
           <NavLink key={item.label} item={item} onNavigate={onNavigate} />
         ))}
       </nav>
+      <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="px-2.5 pb-1.5 pt-4 text-[13px] font-bold text-muted">Buckets</div>
       <ul className="flex flex-col gap-1">
         {buckets.data?.map((b) => (
@@ -75,6 +76,7 @@ export function Sidebar({ onNavigate, className }: { onNavigate?: () => void; cl
         ))}
         {buckets.data?.length === 0 && <li className="px-2.5 py-1 text-sm text-muted">No buckets yet</li>}
       </ul>
+      </div>
       <div className="mt-1">
         <ComingSoon to="/settings" icon={Settings} label="Settings" />
       </div>

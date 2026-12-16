@@ -12,7 +12,7 @@ export function StorageBar() {
   const largest = Math.max(0, ...stats.perBucket.map((b) => b.bytes));
   const share = stats.bytes > 0 ? Math.min(1, largest / stats.bytes) : 0;
   return (
-    <div className="mt-auto border-t border-line px-2.5 pb-1 pt-3.5 font-mono text-[11.5px] text-muted">
+    <div className="mt-auto shrink-0 border-t border-line px-2.5 pb-1 pt-3.5 font-mono text-[11.5px] text-muted">
       <div>
         {formatBytes(stats.bytes)} · {stats.files.toLocaleString("en-US")} files
       </div>

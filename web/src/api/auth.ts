@@ -36,7 +36,7 @@ export async function register(email: string, password: string, name: string): P
   return (await api<{ user: User }>("/auth/register", { method: "POST", body: { email, password, name } })).user;
 }
 
-export const logout = () => api<void>("/auth/logout", { method: "POST" });
+export const logout = () => api<void>("/auth/logout", { method: "POST" }, skip);
 
 export const forgotPassword = (email: string) =>
   api<void>("/auth/password/forgot", { method: "POST", body: { email } });

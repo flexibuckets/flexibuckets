@@ -7,7 +7,7 @@ import { Toaster } from "sonner";
 import "./styles.css";
 import { ApiError, setUnauthorizedHandler } from "./api/client";
 import { applyTheme, getTheme } from "./lib/theme";
-import { createAppRouter } from "./routes";
+import { createAppRouter, handleUnauthorized } from "./routes";
 
 applyTheme(getTheme());
 
@@ -18,15 +18,7 @@ const queryClient = new QueryClient({
 });
 const router = createAppRouter(queryClient);
 
-setUnauthorizedHandler(() => {
-  // On a public screen (sign-in, setup...) there is nothing to return to.
-  if (router.state.location.pathname === "/signin") return;
-  queryClient.clear();
-  void router.navigate({
-    to: "/signin",
-    search: { next: window.location.pathname + window.location.search },
-  });
-});
+setUnauthorizedHandler(() => handleUnauthorized(queryClient, router));
 
 function subscribeTheme(cb: () => void) {
   const obs = new MutationObserver(cb);

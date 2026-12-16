@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createAppRouter, safeNext } from "./routes";
+import { createAppRouter, handleUnauthorized, safeNext } from "./routes";
 
 type Mock = {
   user?: { id: string; email: string; name?: string; isAdmin: boolean } | null;
@@ -161,7 +161,8 @@ describe("shell", () => {
 
   it("sign out calls the API, clears the cache and goes to /signin", async () => {
     const calls = mockApi({ user: alice });
-    const { router } = setup("/");
+    const { router, queryClient } = setup("/");
+    queryClient.setQueryData(["marker"], 1);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Account menu" }));
     const menu = await screen.findByRole("menu");
@@ -169,6 +170,7 @@ describe("shell", () => {
     await user.click(within(menu).getByRole("menuitem", { name: "Sign out" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/signin"));
     expect(calls).toContain("POST /auth/logout");
+    await waitFor(() => expect(queryClient.getQueryData(["marker"])).toBeUndefined());
   });
 
   it("disables the later-slice nav items with a Coming soon title", async () => {
@@ -177,6 +179,53 @@ describe("shell", () => {
     const shared = await screen.findByRole("link", { name: "Shared" });
     expect(shared).toHaveAttribute("aria-disabled", "true");
     expect(shared).toHaveAttribute("title", "Coming soon");
+  });
+});
+
+describe("mobile menu", () => {
+  it("opens as a labelled dialog, Escape closes it and focus returns to the button", async () => {
+    mockApi({ user: alice });
+    setup("/");
+    const user = userEvent.setup();
+    const button = await screen.findByRole("button", { name: "Open menu" });
+    await user.click(button);
+    const dialog = await screen.findByRole("dialog", { name: "Menu" });
+    expect(within(dialog).getByRole("button", { name: "Close menu" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(button).toHaveFocus());
+  });
+
+  it("closes when a nav link is clicked", async () => {
+    mockApi({ user: alice });
+    setup("/");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Open menu" }));
+    const dialog = await screen.findByRole("dialog", { name: "Menu" });
+    await user.click(within(dialog).getByRole("link", { name: "Files" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
+describe("handleUnauthorized", () => {
+  it("clears the cache and goes to /signin with the current path and search", async () => {
+    mockApi({ user: alice });
+    const { router, queryClient } = setup("/b/whatever?folder=1");
+    await screen.findByText("Page not found");
+    mockApi(); // the session is gone now
+    handleUnauthorized(queryClient, router);
+    await waitFor(() => expect(router.state.location.href).toBe("/signin?next=%2Fb%2Fwhatever%3Ffolder%3D1"));
+    expect(queryClient.getQueryData(["buckets"])).toBeUndefined();
+  });
+
+  it("does nothing when already on /signin", async () => {
+    mockApi();
+    const { router, queryClient } = setup("/signin?next=%2Fx");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/signin"));
+    queryClient.setQueryData(["marker"], 1);
+    handleUnauthorized(queryClient, router);
+    expect(queryClient.getQueryData(["marker"])).toBe(1);
+    expect(router.state.location.href).toBe("/signin?next=%2Fx");
   });
 });
 

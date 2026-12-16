@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import type { Ref } from "react";
 import { FolderPlus, Menu, Search, Upload } from "lucide-react";
 
 import { listBuckets } from "@/api/buckets";
@@ -8,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "./theme-toggle";
 import { UserMenu } from "./user-menu";
 
-export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
+export function Topbar({ onOpenMenu, menuRef }: { onOpenMenu: () => void; menuRef?: Ref<HTMLButtonElement> }) {
   const buckets = useQuery({ queryKey: queryKeys.buckets, queryFn: listBuckets });
   const noBuckets = buckets.isSuccess && buckets.data.length === 0;
   // New folder and Upload arrive with slice 2, so they are shown but inert.
@@ -22,6 +23,7 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
       <Button
         variant="secondary"
         size="icon"
+        ref={menuRef}
         aria-label="Open menu"
         className="min-[860px]:hidden"
         onClick={onOpenMenu}

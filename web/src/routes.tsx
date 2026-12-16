@@ -161,3 +161,12 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
 }
 
 export type AppRouter = ReturnType<typeof createAppRouter>;
+
+/** A 401 from any call except sign-in and /auth/me: forget everything and go to sign-in. */
+export function handleUnauthorized(queryClient: QueryClient, router: AppRouter): void {
+  const loc = router.state.location;
+  // On sign-in already, there is nothing to return to (and next would point at /signin).
+  if (loc.pathname === "/signin") return;
+  queryClient.clear();
+  void router.navigate({ to: "/signin", search: { next: loc.pathname + loc.searchStr } });
+}

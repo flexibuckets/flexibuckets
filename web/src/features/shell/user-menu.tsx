@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 
 import { logout, me } from "@/api/auth";
-import { queryKeys } from "@/api/client";
+import { ApiError, queryKeys } from "@/api/client";
 import { Avatar } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -26,11 +26,17 @@ export function UserMenu() {
     try {
       await logout();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't sign out");
-      return;
+      // A 401 means the session is already gone, which is what we wanted.
+      if (!(e instanceof ApiError && e.status === 401)) {
+        toast.error(e instanceof Error ? e.message : "Couldn't sign out");
+        return;
+      }
     }
-    qc.clear();
+    // Mark the user gone first so the sign-in guard doesn't bounce back to /, then
+    // leave the app before the cache is emptied so nothing refetches into a 401.
+    qc.setQueryData(queryKeys.me, null);
     await navigate({ to: "/signin" });
+    qc.clear();
   }
 
   return (
