@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { Breadcrumbs } from "./breadcrumbs";
 import { FileGrid } from "./file-grid";
 import { FileTable } from "./file-table";
+import { SelectionBar } from "./actions";
 import { FolderCards } from "./folder-cards";
 import { useSelection } from "./selection";
 import { sortItems, type SortDir, type SortKey } from "./sort";
@@ -120,6 +121,8 @@ function BrowserBody({ bucketId, folderId }: { bucketId: string; folderId: strin
         <h1 className="mt-2.5 font-serif text-[30px] font-medium">{folder?.name ?? bucket.name}</h1>
         <Breadcrumbs bucketId={bucketId} bucketName={bucket.name} path={path} />
       </div>
+
+      <SelectionBar bucketId={bucketId} folderId={folderId} files={files} folders={folders} selection={selection} />
 
       <FolderCards bucketId={bucketId} folders={folders} />
 

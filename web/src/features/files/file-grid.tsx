@@ -5,6 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { formatBytes } from "@/lib/format";
 import { FileTypeIcon, fileKind } from "./file-icon";
 import { SharedPill, type FileListProps } from "./file-table";
+import { ItemMenu } from "./item-menu";
 import { fileKey } from "./selection";
 
 const MAX_THUMB_BYTES = 20 * 1024 * 1024;
@@ -19,6 +20,7 @@ export function FileGrid({ bucketId, files, selection }: FileListProps) {
         return (
           <li
             key={f.id}
+            data-item-row
             data-selected={selection.selected.has(key)}
             className="relative rounded-card border border-line bg-card p-2.5 shadow-card hover:bg-fill-hover data-[selected=true]:bg-hover"
           >
@@ -28,6 +30,7 @@ export function FileGrid({ bucketId, files, selection }: FileListProps) {
               checked={selection.selected.has(key)}
               onClick={(e) => (e.shiftKey ? selection.range(key, ids) : selection.toggle(key))}
             />
+            <ItemMenu bucketId={bucketId} item={{ kind: "file", file: f }} className="absolute right-3.5 top-3.5 z-10 bg-card/90" />
             <Link
               to="/b/$bucketId"
               params={{ bucketId }}
