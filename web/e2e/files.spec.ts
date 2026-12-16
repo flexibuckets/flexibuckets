@@ -161,7 +161,9 @@ test("buckets, uploads, file actions, preview, trash, search and public links", 
     const uploadUrl = await page.getByRole("link", { name: /\/u\// }).getAttribute("href");
     await publicPage.goto(uploadUrl!);
     await publicPage.getByLabel("Choose files").setInputFiles({ name: "guest.txt", mimeType: "text/plain", buffer: Buffer.from("guest upload") });
-    await expect(publicPage.getByText("guest.txt uploaded")).toBeVisible({ timeout: 60_000 });
+    await expect(publicPage.getByText("1 file uploaded")).toBeVisible({ timeout: 60_000 });
+    await expect(publicPage.getByText("guest.txt")).toBeVisible();
+    await expect(publicPage.getByText("Uploaded", { exact: true })).toBeVisible();
   } finally {
     await guest.close();
   }
