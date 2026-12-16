@@ -7,5 +7,8 @@ export default defineConfig({
   workers: 1,
   reporter: "list",
   use: { baseURL: "http://localhost:58080", trace: "retain-on-failure" },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "foundation", testMatch: "foundation.spec.ts", use: { ...devices["Desktop Chrome"] } },
+    { name: "files", testMatch: "files.spec.ts", dependencies: ["foundation"], use: { ...devices["Desktop Chrome"] } },
+  ],
 });

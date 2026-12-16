@@ -137,7 +137,7 @@ export function TrashPage({ bucketId }: { bucketId: string }) {
           <p className="font-serif text-[21px] font-medium">Trash is empty</p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-card border border-line bg-card shadow-card">
+        <div className="relative overflow-x-auto rounded-card border border-line bg-card shadow-card">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-line text-[13px] text-muted">
               <tr><th className="px-4 py-3 font-bold">Name</th><th className="px-4 py-3 font-bold">Size</th><th className="px-4 py-3 font-bold">Deleted</th><th className="px-4 py-3"><span className="sr-only">Actions</span></th></tr>

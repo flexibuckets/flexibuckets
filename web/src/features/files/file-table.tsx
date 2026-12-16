@@ -20,7 +20,7 @@ export function FileTable({ bucketId, files, selection, searchResults = false }:
   const allSelected = files.length > 0 && ids.every((id) => selection.selected.has(id));
   const someSelected = !allSelected && ids.some((id) => selection.selected.has(id));
   return (
-    <div className="overflow-x-auto rounded-card border border-line bg-card shadow-card">
+    <div className="relative overflow-x-auto rounded-card border border-line bg-card shadow-card">
       <table className="w-full min-w-[480px] border-collapse text-left text-sm">
         <thead>
           <tr className="border-b border-line text-[12.5px] text-muted">
