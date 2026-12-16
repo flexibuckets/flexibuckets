@@ -1,19 +1,23 @@
-# Handoff: FlexiBuckets v2, web UI slice 2 (Buckets and files)
+# Handoff: FlexiBuckets v2
 
-Branch: `v2/rewrite`. Written 2026-12-16 so someone else can pick the work up.
+Branch: `v2/rewrite`. Updated 2026-12-16 after Phase 4.
 
 ## Where things stand
 
-FlexiBuckets v2 has a Go server in `server/` and a React SPA in `web/`. The server embeds the SPA from `server/web/ui/dist`. The overall roadmap is in `docs/v2-plan.md`.
+FlexiBuckets v2 has a Go server in `server/`, a React SPA in `web/`, a public Astro site in `site/` and a Wails desktop backup app in `desktop/`. The server embeds the SPA from `server/web/ui/dist`. The roadmap is in `docs/v2-plan.md`.
 
 - **Phase 1, Go server at parity:** done.
 - **Phase 2, web UI:**
   - **Slice 1, foundation:** done. It covers auth screens, the app shell, the Paper and Studio themes, and a Playwright end-to-end test.
-  - **Slice 2, buckets and files:** in progress.
+  - **Slice 2, buckets and files:** done.
     - Plan: `docs/superpowers/plans/2026-12-16-web-ui-slice-2-buckets-files.md`.
     - Spec: `docs/superpowers/specs/2026-12-16-web-ui-design.md`.
     - API reference: `docs/superpowers/specs/2026-12-16-web-ui-slice-2-api.md`.
     - Visual target: `docs/superpowers/specs/design-final.html`.
+  - **Remaining web screens and public site:** done. Sharing, teams, settings, activity and storage are in the SPA, and Starlight builds the public docs.
+- **Phase 3, cutover:** done in `e4a0dc9`. The Go binary and Docker image replace the Next.js app. See `docs/upgrade-v2.md` for the upgrade and rollback procedure.
+- **Phase 4, desktop backup:** implemented in `e20a352`, `d94fc98` and `5cd2df6`. See the verification and release checks below.
+- **Phase 5, mobile backup:** next. The Expo app remains to be built.
 
 Every task ran the same loop: implement with TDD, review against spec and quality, fix the review findings, then a scoped re-review of the fixes.
 
@@ -26,28 +30,32 @@ Every task ran the same loop: implement with TDD, review against spec and qualit
 | 5 Upload engine (no UI) | done, reviewed, review fixes re-reviewed | `1c00759`, `af82e81` |
 | 6 Upload UI | done, reviewed, review fixes re-reviewed | `cb03dd0`, `5fba674` |
 | 7 File actions | done, reviewed | `af48c42` |
-| **8 Trash** | **to do** | |
-| **9 Search and preview** | **to do** | |
-| **10 End-to-end and visual check** | **to do** | |
+| 8 Trash | done | `1fc9e13` |
+| 9 Search and preview | done | `4925ea0` |
+| 10 End-to-end and visual check | done | `88e57e9` |
 
-Each remaining task is specified in full in the plan file, with its files, interfaces, test list and commit message. Work through them in order: each one builds on the last. The plan's **Global Constraints** and **Review Focus** sections bind every task.
+The branch review follow-up is `086dc20`. It addresses API encoding, CORS error handling, upload and UI findings. The historical findings below remain useful when checking future changes.
 
-## Remaining tasks
+## Phase 4 handoff
 
-1. **Task 8: Trash page.** List, restore, purge and empty trash.
-   - The empty state reads `"Trash is empty"`.
-   - Import `reportDeleteFailures(status, result)` and `DeleteResult` from `web/src/features/files/delete.ts` (Task 7) for the 207/502 warning toast.
-2. **Task 9: Search and preview.**
-   - Reuse `<ItemMenu item />` from `web/src/features/files/item-menu.tsx` (Task 7) on search results.
-   - Search results show a "Showing the first 200…" note.
-   - Add a preview panel driven by the `?file=` search param, which Task 4 already sets.
-   - PDFs preview in an iframe; the server's CSP already allows it.
-3. **Task 10: End-to-end and visual check.** Run Playwright against the real binary, Postgres and SeaweedFS (setup below). Then check the UI visually in both themes and on mobile. Also check these leftovers from Task 3:
-   - Focus and clicks still work after a dialog opens from the ⋯ menu.
-   - The bottom sheet displays correctly under 640px.
-   - Drag and drop of files and folders onto the browser works (Task 6 has no component test for the drop zone or pickers).
+| Slice | Commit | Location |
+|---|---|---|
+| Resumable one-way engine | `e20a352` | `server/internal/sync/client/` |
+| Device pairing, scopes and web settings | `d94fc98` | `server/internal/devices/`, `web/src/features/manage/devices.tsx` |
+| Wails tray app, builds and guide | `5cd2df6` | `desktop/`, `.github/workflows/desktop.yml` |
 
-After slice 2, run a whole-branch review that triages the deferred minors below, then fix what it flags.
+Pairing uses one-time codes and scoped device tokens. The app stores tokens in the system keychain and checkpoints in SQLite. Bucket policies and per-device scopes are checked on the server. The engine watches folders, rescans periodically and resumes multipart uploads. Local deletes never propagate, and renames leave the old remote copy in place.
+
+The Go PostgreSQL/S3 integration suite, desktop Go tests and Windows AMD64 production build passed. The Windows ARM64 cross-build passed, and the Windows pairing screen was smoke-tested. The web build, 196 unit tests, four Playwright tests, public site build and scripted v1 upgrade passed. The large-file test simulates more than 5 GiB. Native macOS execution and extended soak tests remain before tagging. The desktop workflow is configured to build Windows, macOS and Linux artifacts in CI. macOS bundles are unsigned and unnotarized.
+
+## Next work
+
+1. Run native Windows and macOS soak tests before tagging. Verify keychain access, tray controls, start on login, interruption and resume. The roadmap also calls for Android and iOS soak tests once Phase 5 is ready.
+2. Start Phase 5 in `docs/v2-plan.md` for Expo pairing, camera-roll and folder backup, network and charging preferences, and basic browse/download. Account for iOS background limits.
+
+The user-owned `public/fumadocs-ui.css` remains untracked. Keep it out of commits and do not push without authorization.
+
+An earlier idea for later was to host the Go server remotely and run the web UI locally against it. A browser implementation would need HTTPS and cross-site cookies.
 
 ## Rulings made while running the plan
 
@@ -57,9 +65,9 @@ After slice 2, run a whole-branch review that triages the deferred minors below,
 - Upload and New folder show as icon-only buttons under 640px, so phone users can upload and create folders.
 - For providers with no CORS API (Backblaze, iDrive e2, Storj), a CORS upload failure shows owners the provider's manual setup steps (`CorsHelp`) instead of an "Allow uploads" button.
 
-## Deferred minor findings
+## Historical review findings
 
-These were left for the final review to triage.
+These findings came from the slice 2 review. The follow-up in `086dc20` fixed several of them. Check the current code and tests before treating any individual item as open.
 
 - **Task 1:** the CORS failure reason includes raw s3x error text. Confirm it never carries credentials or signed URLs.
 - **Task 2:**
@@ -88,39 +96,28 @@ These were left for the final review to triage.
 
 ## Running it
 
-Run these from `web/`:
+Build the web UI from `web/` before building the server.
 
-```
-bun install
-bunx vitest run        # all unit tests
-bun run build          # builds into server/web/ui/dist
-```
-
-Run this from `server/`. The database integration tests skip unless a test DB is set:
-
-```
-go test ./...
+```bash
+bun install --frozen-lockfile
+bunx playwright install chromium
+bun run test
+bun run build
 ```
 
-**Database safety.** The integration tests wipe the `public` schema. Never point them at a real database. Use a throwaway local Postgres:
+Run these from the repository root. The scripts create disposable PostgreSQL and SeaweedFS environments and clean them up afterward.
 
-```
-docker run --rm -d --name fb-v2-test-pg -p 55432:5432 -e POSTGRES_PASSWORD=test postgres:16-alpine
-export FB_TEST_DATABASE_URL='postgres://postgres:test@localhost:55432/postgres?sslmode=disable'
+```bash
+go -C server test ./...
+bash scripts/test/integration.sh
+bash scripts/test/e2e.sh
+docker build -t flexibuckets-v2:phase3-test --build-arg VERSION=2.0.0-test .
+bash scripts/test/upgrade.sh
 ```
 
-**End-to-end (Task 10).**
-- Start SeaweedFS as the S3 stand-in:
-  ```
-  docker run --rm -d --name fb-v2-test-s3 -p 58333:8333 -v <path>/s3.json:/etc/s3.json chrislusf/seaweedfs server -s3 -s3.config=/etc/s3.json
-  ```
-  `s3.json` defines an identity with access key `testadmin` and secret `testsecret`.
-- Build the binary from `server/` with `go build -o fb ./cmd/flexibuckets`, after running `bun run build`.
-- Start it with:
-  ```
-  DATABASE_URL=<the test DB url above> ENCRYPTION_KEY=a2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2s= PORT=58080 PUBLIC_URL=http://localhost:58080 ./fb
-  ```
-- Playwright lives in `web/e2e/`.
+**Database safety.** Integration tests wipe the `public` schema. Never point `FB_TEST_DATABASE_URL` at a real database. Use the isolated scripts above. On Windows, run the shell scripts with Git Bash and set `MSYS_NO_PATHCONV=1` if Docker paths are rewritten.
+
+For desktop checks, run `go -C desktop test ./...` with a 64-bit Go toolchain. Windows requires `GOARCH=amd64` or `arm64`. See `desktop/README.md` for native build requirements, pairing and the macOS bundle script. The public site builds with `bun install --frozen-lockfile` and `bun run build` from `site/`.
 
 ## Conventions
 
@@ -129,14 +126,3 @@ export FB_TEST_DATABASE_URL='postgres://postgres:test@localhost:55432/postgres?s
 - Don't patch v1 (the Next.js app under `src/`): v2 replaces it.
 - File bytes go straight between the client and S3 through presigned URLs. Folder zip is the only thing that streams through the server.
 - Use Paper and Studio theme tokens only, never raw colours. Sizes show one decimal (`38.2 GB`).
-
-## After Phase 2
-
-The phases left in `docs/v2-plan.md`:
-- **Phase 3:** cutover release. Docker image, install scripts and upgrade guide; delete Next, Prisma and Auth.js.
-- **Phase 4:** Wails desktop backup app with device tokens.
-- **Phase 5:** Expo mobile backup app.
-
-An idea raised for later: host the Go server remotely (for example on AWS) and run the web UI locally against it. This fits with the device-token work. A pure browser version would need HTTPS and cross-site cookies.
-
-A load test on a t3.micro (2 vCPU, 908 MB) handled thousands of requests a second on the read endpoints, with the server process using at most 43 MB. Login was about 26/s, limited by bcrypt.
