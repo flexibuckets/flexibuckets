@@ -3,6 +3,7 @@ import { Outlet } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { UploadCard } from "@/features/uploads/upload-card";
 import { BucketDialogsProvider } from "@/features/buckets/bucket-dialogs";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
@@ -54,6 +55,7 @@ export function AppShell() {
         </main>
       </div>
     </div>
+    <UploadCard />
     </BucketDialogsProvider>
   );
 }

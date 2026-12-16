@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCurrentBucketId } from "@/features/buckets/use-current-bucket";
 import { NewFolderDialog } from "@/features/files/new-folder-dialog";
+import { UploadMenu } from "@/features/uploads/pickers";
 import { ThemeToggle } from "./theme-toggle";
 import { UserMenu } from "./user-menu";
 
@@ -21,11 +22,11 @@ export function Topbar({ onOpenMenu, menuRef }: { onOpenMenu: () => void; menuRe
   const current = buckets.data?.find((b) => b.id === bucketId);
   // Read-only buckets get no New folder button at all. Outside a bucket it stays inert.
   const showNewFolder = !current || canWrite(current.access.permission);
-  // Upload arrives later in slice 2, so it is shown but inert.
+  // Outside a bucket both buttons stay, inert, so the layout doesn't jump.
   const inert = {
     "aria-disabled": true,
     title: noBuckets ? "Connect a bucket first" : undefined,
-    className: "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 max-[640px]:hidden",
+    className: "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
   } as const;
   return (
     <header className="flex items-center gap-3 px-4 pb-1.5 pt-[18px] min-[860px]:px-7">
@@ -51,24 +52,28 @@ export function Topbar({ onOpenMenu, menuRef }: { onOpenMenu: () => void; menuRe
       </div>
       {showNewFolder ? (
         current ? (
-          <Button variant="secondary" className="max-[640px]:hidden" onClick={() => setNewFolderOpen(true)}>
+          <Button variant="secondary" aria-label="New folder" onClick={() => setNewFolderOpen(true)}>
             <FolderPlus className="h-[18px] w-[18px]" />
-            New folder
+            <span className="max-[640px]:hidden">New folder</span>
           </Button>
         ) : (
-          <Button variant="secondary" onClick={(e) => e.preventDefault()} {...inert}>
+          <Button variant="secondary" aria-label="New folder" onClick={(e) => e.preventDefault()} {...inert}>
             <FolderPlus className="h-[18px] w-[18px]" />
-            New folder
+            <span className="max-[640px]:hidden">New folder</span>
           </Button>
         )
       ) : null}
       {current ? (
         <NewFolderDialog bucketId={current.id} parentId={folderId} open={newFolderOpen} onOpenChange={setNewFolderOpen} />
       ) : null}
-      <Button onClick={(e) => e.preventDefault()} {...inert}>
-        <Upload className="h-[18px] w-[18px]" />
-        Upload
-      </Button>
+      {!current ? (
+        <Button aria-label="Upload" onClick={(e) => e.preventDefault()} {...inert}>
+          <Upload className="h-[18px] w-[18px]" />
+          <span className="max-[640px]:hidden">Upload</span>
+        </Button>
+      ) : showNewFolder ? (
+        <UploadMenu bucketId={current.id} folderId={folderId} />
+      ) : null}
       <ThemeToggle />
       <UserMenu />
     </header>

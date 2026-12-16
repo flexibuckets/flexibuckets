@@ -13,6 +13,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useBucketAccess } from "@/features/buckets/use-current-bucket";
+import { DropZone } from "@/features/uploads/drop-zone";
+import { canWrite } from "@/api/buckets";
 import { cn } from "@/lib/utils";
 import { Breadcrumbs } from "./breadcrumbs";
 import { FileGrid } from "./file-grid";
@@ -59,6 +62,7 @@ function BrowserBody({ bucketId, folderId }: { bucketId: string; folderId: strin
   const sort = search.sort ?? "name";
   const dir = search.dir ?? "asc";
   const listing = useListing(bucketId, folderId);
+  const access = useBucketAccess(bucketId);
   const selection = useSelection();
   const [view, setView] = useState<View>(readView);
 
@@ -105,6 +109,12 @@ function BrowserBody({ bucketId, folderId }: { bucketId: string; folderId: strin
   }
 
   return (
+    <DropZone
+      bucketId={bucketId}
+      folderId={folderId}
+      folderName={folder?.name ?? bucket.name}
+      enabled={canWrite((access ?? bucket.access).permission)}
+    >
     <div className="grid gap-5">
       <div className="grid gap-1.5">
         <h1 className="mt-2.5 font-serif text-[30px] font-medium">{folder?.name ?? bucket.name}</h1>
@@ -179,5 +189,6 @@ function BrowserBody({ bucketId, folderId }: { bucketId: string; folderId: strin
         </section>
       ) : null}
     </div>
+    </DropZone>
   );
 }
