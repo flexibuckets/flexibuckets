@@ -25,7 +25,7 @@ Every task ran the same loop: implement with TDD, review against spec and qualit
 | 4 File browser | done, reviewed | `7e3293b` |
 | 5 Upload engine (no UI) | done, reviewed, review fixes re-reviewed | `1c00759`, `af82e81` |
 | 6 Upload UI | done, reviewed, review fixes re-reviewed | `cb03dd0`, `5fba674` |
-| **7 File actions** | **to do** | |
+| 7 File actions | done, reviewed | `af48c42` |
 | **8 Trash** | **to do** | |
 | **9 Search and preview** | **to do** | |
 | **10 End-to-end and visual check** | **to do** | |
@@ -34,16 +34,15 @@ Each remaining task is specified in full in the plan file, with its files, inter
 
 ## Remaining tasks
 
-1. **Task 7: File actions.** Download, folder zip, rename, a move picker, and trash with Undo.
-   - Export `reportDeleteFailures(status, result)` from `web/src/features/files/delete.ts`. Task 8 reuses it, and it handles the 207 partial-failure toast.
-2. **Task 8: Trash page.** List, restore, purge and empty trash.
+1. **Task 8: Trash page.** List, restore, purge and empty trash.
    - The empty state reads `"Trash is empty"`.
-   - Import `reportDeleteFailures` from Task 7.
-3. **Task 9: Search and preview.**
+   - Import `reportDeleteFailures(status, result)` and `DeleteResult` from `web/src/features/files/delete.ts` (Task 7) for the 207/502 warning toast.
+2. **Task 9: Search and preview.**
+   - Reuse `<ItemMenu item />` from `web/src/features/files/item-menu.tsx` (Task 7) on search results.
    - Search results show a "Showing the first 200…" note.
    - Add a preview panel driven by the `?file=` search param, which Task 4 already sets.
    - PDFs preview in an iframe; the server's CSP already allows it.
-4. **Task 10: End-to-end and visual check.** Run Playwright against the real binary, Postgres and SeaweedFS (setup below). Then check the UI visually in both themes and on mobile. Also check these leftovers from Task 3:
+3. **Task 10: End-to-end and visual check.** Run Playwright against the real binary, Postgres and SeaweedFS (setup below). Then check the UI visually in both themes and on mobile. Also check these leftovers from Task 3:
    - Focus and clicks still work after a dialog opens from the ⋯ menu.
    - The bottom sheet displays correctly under 640px.
    - Drag and drop of files and folders onto the browser works (Task 6 has no component test for the drop zone or pickers).
@@ -79,6 +78,10 @@ These were left for the final review to triage.
   - The parent folder card's item count is stale after a create.
   - The sort dropdown's reducers are untested.
 - **Task 5:** nine minor findings from review, six still open after the fix round, including network drops reported as `cors` (the brief requires that mapping); also, a synchronous throw from `api.startUpload` would leave a rejected start pinned (the async API cannot trigger it). The review notes lived in a git-ignored workspace, so re-review `web/src/features/uploads/engine.ts` in the final pass.
+- **Task 7:**
+  - `reportDeleteFailures` ignores its `status` parameter.
+  - Right-click opens the ⋯ menu anchored to the button rather than the cursor, and it suppresses the browser's own menu on the whole row.
+  - Some test gaps remain.
 - **Task 6:**
   - The drop zone and pickers have no component test.
   - "Clear finished" removes done jobs through `engine.cancel`, because the engine has no dedicated clear method. It's harmless, since cancel never aborts a done job.
