@@ -4,7 +4,9 @@ package server
 import (
 	"log/slog"
 	"net/http"
+	"path"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/flexibuckets/flexibuckets/server/internal/apikeys"
@@ -84,12 +86,22 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "Not found")
 	})
+	// The UI is static and public, so it sits outside Authenticate: a database
+	// outage or a proxy's Authorization header must not stop the SPA loading.
+	var api http.Handler = mux
+	api = d.Auth.Authenticate(api)
+	var h http.Handler = api
 	if d.UI != nil {
-		mux.Handle("/", d.UI)
+		ui := d.UI
+		h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Decide on the cleaned path so /x/../api/... can't reach the UI.
+			if p := path.Clean("/" + r.URL.Path); p == "/api" || strings.HasPrefix(p, "/api/") {
+				api.ServeHTTP(w, r)
+				return
+			}
+			ui.ServeHTTP(w, r)
+		})
 	}
-
-	var h http.Handler = mux
-	h = d.Auth.Authenticate(h)
 	h = securityHeaders(h)
 	h = recoverer(d.Logger, h)
 	h = accessLog(d.Logger, h)

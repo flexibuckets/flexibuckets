@@ -83,6 +83,8 @@ func TestRedirects(t *testing.T) {
 		"/dashboard/buckets/1": "/",
 		"/auth/signin":         "/signin",
 		"/shared/abc?x=1":      "/s/abc",
+		"/shared/a%3Fb":        "/s/a%3Fb",
+		"/upload/a%23b":        "/u/a%23b",
 	} {
 		res, _ := do(h, "GET", from)
 		if res.StatusCode != 301 || res.Header.Get("Location") != to {

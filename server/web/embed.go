@@ -6,6 +6,7 @@ import (
 	"embed"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 	"time"
@@ -83,15 +84,15 @@ func redirectFor(urlPath string) (string, bool) {
 	switch {
 	case strings.HasPrefix(urlPath, "/shared/folder/"):
 		if t := strings.TrimPrefix(urlPath, "/shared/folder/"); t != "" && !strings.Contains(t, "/") {
-			return "/s/" + t, true
+			return "/s/" + url.PathEscape(t), true
 		}
 	case strings.HasPrefix(urlPath, "/shared/"):
 		if t := strings.TrimPrefix(urlPath, "/shared/"); t != "" && !strings.Contains(t, "/") {
-			return "/s/" + t, true
+			return "/s/" + url.PathEscape(t), true
 		}
 	case strings.HasPrefix(urlPath, "/upload/"):
 		if t := strings.TrimPrefix(urlPath, "/upload/"); t != "" && !strings.Contains(t, "/") {
-			return "/u/" + t, true
+			return "/u/" + url.PathEscape(t), true
 		}
 	case urlPath == "/dashboard" || strings.HasPrefix(urlPath, "/dashboard/"):
 		return "/", true
