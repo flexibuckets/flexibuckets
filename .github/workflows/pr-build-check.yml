@@ -1,45 +1,51 @@
-name: PR Build Check
+name: v2 checks
 
 on:
   pull_request:
-    branches:
-      - main
+    branches: [main, "v2/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
     steps:
-      # 1. Checkout code with shallow clone
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
         with:
-          fetch-depth: 1
-
-      # 2. Set up Docker Buildx
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      # 3. Build Docker image (without pushing)
-      - name: Build Docker image
-        uses: docker/build-push-action@v5
+          go-version: "1.26.6"
+          cache-dependency-path: server/go.sum
+      - uses: actions/setup-node@v4
         with:
-          context: .
-          push: false
-          tags: flexibuckets/flexibuckets:pr-check
-          platforms: linux/amd64
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      # 4. Install Bun
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
-
-      # 5. Install dependencies
-      - name: Install dependencies
-        run: bun install
-
-      # 6. Run build check
-      - name: Run build check
-        run: bun run build
+          bun-version: "1.2.16"
+      - name: Build and test the instance UI
+        working-directory: web
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+          bun run test
+      - name: Test Go
+        working-directory: server
+        run: go test ./...
+      - name: Run PostgreSQL and S3 integration tests
+        run: bash scripts/test/integration.sh
+      - name: Build the public site
+        working-directory: site
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+      - name: Run browser tests
+        run: |
+          cd web
+          bunx playwright install --with-deps chromium
+          cd ..
+          bash scripts/test/e2e.sh
+      - name: Build the v2 image
+        run: docker build -t flexibuckets-v2:phase3-test --build-arg VERSION=2.0.0-test .
+      - name: Test an in-place v1 upgrade
+        run: bash scripts/test/upgrade.sh

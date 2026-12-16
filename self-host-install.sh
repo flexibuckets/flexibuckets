@@ -1,5 +1,7 @@
 #!/bin/bash
 set -e
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+cd "$SCRIPT_DIR"
 
 # =============================================================================
 # FlexiBuckets — Local Self-Host Install Script
@@ -199,7 +201,6 @@ setup_external_db() {
 generate_secrets() {
     log_info "Generating secrets..."
 
-    NEXTAUTH_SECRET=$(openssl rand -base64 32)
     ENCRYPTION_KEY=$(openssl rand -base64 32)
 
     # Persist encryption key to a file
@@ -221,35 +222,19 @@ EKEOF
 }
 
 # ------------------------------- Version -----------------------------------
-fetch_latest_version() {
-    log_info "Fetching latest FlexiBuckets version..."
-
-    APP_VERSION=$(curl -fsSL --max-time 10 \
-        "https://raw.githubusercontent.com/flexibuckets/flexibuckets/main/version.txt" 2>/dev/null \
-        | tr -d '[:space:]') || true
-
-    if [ -z "$APP_VERSION" ]; then
-        log_warn "Could not fetch version — defaulting to 'latest'."
-        APP_VERSION="latest"
+read_image_version() {
+    APP_VERSION=$(tr -d '[:space:]' < "$SCRIPT_DIR/version.txt")
+    if [[ ! "$APP_VERSION" =~ ^2\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9.-]+)?$ ]]; then
+        log_error "Expected a v2 image version in version.txt."
+        exit 1
     fi
-
-    APP_SHA_SHORT=$(curl -fsSL --max-time 10 \
-        "https://api.github.com/repos/flexibuckets/flexibuckets/commits/main" 2>/dev/null \
-        | grep '"sha"' | head -1 | cut -d'"' -f4 | head -c 6) || true
-
-    if [ -z "$APP_SHA_SHORT" ]; then
-        log_warn "Could not fetch commit SHA — defaulting to 'latest'."
-        APP_SHA_SHORT="latest"
-    fi
-
-    log_info "Version: ${BOLD}${APP_VERSION}${NC}${GREEN} (${APP_SHA_SHORT})${NC}"
+    log_info "Version: ${APP_VERSION}"
 }
 
 # ------------------------------- .env File ---------------------------------
 create_env_file() {
     log_info "Creating .env file..."
 
-    local nextauth_url="http://localhost:${APP_PORT}"
     local app_url="http://localhost:${APP_PORT}"
 
     cat > "$ENV_FILE" <<ENVEOF
@@ -275,19 +260,12 @@ ENVEOF
 
 # --- Deployment --------------------------------------------------------------
 DEPLOYMENT_MODE=local
-NODE_ENV=production
-
-# --- Auth / Secrets ----------------------------------------------------------
-NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
-NEXTAUTH_URL=${nextauth_url}
-NEXT_PUBLIC_APP_URL=${app_url}
-AUTH_TRUST_HOST=true
+PUBLIC_URL=${app_url}
 ENCRYPTION_KEY=${ENCRYPTION_KEY}
 
 # --- App ---------------------------------------------------------------------
 APP_PORT=${APP_PORT}
 APP_VERSION=${APP_VERSION}
-APP_SHA_SHORT=${APP_SHA_SHORT}
 
 # --- Docker Compose ---------------------------------------------------------
 COMPOSE_FILE=${COMPOSE_FILE}
@@ -304,13 +282,8 @@ ENVEOF
 # ------------------------------- Docker Compose ----------------------------
 start_services() {
     log_info "Starting FlexiBuckets services..."
-
-    docker compose -f "$COMPOSE_FILE" up -d
-
-    log_info "Services started. Waiting for containers to become healthy..."
-
-    # Give containers a moment to initialise
-    sleep 3
+    docker compose -f "$COMPOSE_FILE" up -d --wait --wait-timeout 120
+    log_info "Services are healthy."
 }
 
 # ------------------------------- Migrations --------------------------------
@@ -325,7 +298,7 @@ wait_for_database() {
     local timeout=60
     local elapsed=0
     while [ $elapsed -lt $timeout ]; do
-        if docker compose -f "$COMPOSE_FILE" exec -T db pg_isready -U postgres >/dev/null 2>&1; then
+        if docker compose -f "$COMPOSE_FILE" exec -T db pg_isready -U "${POSTGRES_USER:-postgres}" >/dev/null 2>&1; then
             log_info "PostgreSQL is ready!"
             return 0
         fi
@@ -341,17 +314,7 @@ wait_for_database() {
 }
 
 run_migrations() {
-    log_info "Running database migrations..."
-
-    if docker compose -f "$COMPOSE_FILE" exec -T app sh -c \
-        'cd /app && TMPDIR=/tmp ./node_modules/.bin/prisma migrate deploy' 2>&1; then
-        log_info "Migrations applied successfully."
-    else
-        echo ""
-        log_warn "Database migration returned a non-zero exit code."
-        log_warn "The app may still work if the schema already exists."
-        log_warn "Check logs: docker compose -f ${COMPOSE_FILE} logs app"
-    fi
+    log_info "The app applies database migrations on startup."
 }
 
 # ------------------------------- Success -----------------------------------
@@ -383,12 +346,16 @@ print_success() {
 # Main
 # ===========================================================================
 main() {
+    if [ -e "$ENV_FILE" ] || [ -e "$ENCRYPTION_KEY_FILE" ]; then
+        log_error "An installation configuration already exists. Follow the upgrade guide to preserve its key."
+        exit 1
+    fi
     print_banner
     check_prerequisites
     find_available_port
     ask_database_choice
+    read_image_version
     generate_secrets
-    fetch_latest_version
     create_env_file
     start_services
     wait_for_database

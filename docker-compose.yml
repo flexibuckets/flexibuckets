@@ -2,46 +2,36 @@ services:
   traefik:
     image: traefik:v2.10
     container_name: flexibuckets_traefik
-    restart: always
-    environment:
-      - SERVER_IP=${SERVER_IP}
-      - APP_UID=${APP_UID}
-      - DOCKER_GID=${DOCKER_GID}
+    restart: unless-stopped
     ports:
       - "80:80"
       - "443:443"
-      - "8080:8080"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - /etc/traefik:/etc/traefik:rw
-      - /etc/traefik/dynamic:/etc/traefik/dynamic:rw
-    networks:
-      - flexibuckets_network
+    networks: [flexibuckets_network]
     command:
-      - "--log.level=DEBUG"
-      - "--providers.docker=true"
-      - "--providers.docker.exposedbydefault=false"
-      - "--providers.file.directory=/etc/traefik/dynamic"
-      - "--entrypoints.web.address=:80"
-      - "--entrypoints.websecure.address=:443"
-      - "--certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL}"
-      - "--certificatesresolvers.letsencrypt.acme.storage=/etc/traefik/acme/acme.json"
-      - "--certificatesresolvers.letsencrypt.acme.httpchallenge=true"
-      - "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web"
-      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
-      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
-      - "--api.dashboard=true"
-      - "--api.insecure=true"
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL}
+      - --certificatesresolvers.letsencrypt.acme.storage=/etc/traefik/acme/acme.json
+      - --certificatesresolvers.letsencrypt.acme.httpchallenge=true
+      - --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
 
   db:
     image: postgres:16-alpine
     container_name: flexibuckets_postgres
-    restart: always
+    restart: unless-stopped
     env_file: .env
     environment:
-      - POSTGRES_USER=${POSTGRES_USER:-postgres}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
-      - POSTGRES_DB=${POSTGRES_DB:-flexibuckets}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-flexibuckets}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -49,59 +39,38 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
-      start_period: 10s
-    networks:
-      - flexibuckets_network
+    networks: [flexibuckets_network]
 
   app:
-    image: flexibuckets/flexibuckets:${APP_SHA_SHORT}
+    image: flexibuckets/flexibuckets:${APP_VERSION:-2.0.0}
+    user: "${APP_UID:-65532}:${DOCKER_GID:-65532}"
     container_name: flexibuckets_app
-    restart: always
-    environment:
-      - SERVER_IP=${SERVER_IP}
-      - DOMAIN=${DOMAIN}
-      - NEXTAUTH_URL=https://${DOMAIN}:3000
-      - NEXTAUTH_URL_INTERNAL=http://localhost:3000
-      - NEXT_PUBLIC_APP_URL=https://${DOMAIN}
-      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
-      - TRAEFIK_DYNAMIC_DIR=/etc/traefik/dynamic
-      - APP_UID=${APP_UID}
-      - DOCKER_GID=${DOCKER_GID}
-      - APP_VERSION=${APP_VERSION}
-      - APP_SHA_SHORT=${APP_SHA_SHORT}
+    restart: unless-stopped
     env_file: .env
-    ports:
-      - "3000:3000"
+    environment:
+      DEPLOYMENT_MODE: server
+      PUBLIC_URL: ${PUBLIC_URL:-https://${DOMAIN:-localhost}}
+      TRAEFIK_DYNAMIC_DIR: /etc/traefik/dynamic
+      TRAEFIK_SERVICE_URL: http://app:3000
+      PORT: 3000
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
       - /etc/traefik/dynamic:/etc/traefik/dynamic:rw
-      - app_data:/app/data:rw
-      - next_cache:/app/.next/cache:rw
-    networks:
-      - flexibuckets_network
+    networks: [flexibuckets_network]
     labels:
-      - "traefik.enable=true"
+      - traefik.enable=true
       - "traefik.http.routers.app-domain.rule=Host(`${DOMAIN}`)"
-      - "traefik.http.routers.app-domain.entrypoints=web,websecure"
-      - "traefik.http.routers.app-domain.service=app-service"
-      - "traefik.http.routers.app-domain.tls=true"
-      - "traefik.http.routers.app-domain.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.app-ip.rule=Host(`${SERVER_IP}`)"
-      - "traefik.http.routers.app-ip.entrypoints=web"
-      - "traefik.http.routers.app-ip.service=app-service"
-      - "traefik.http.services.app-service.loadbalancer.server.port=3000"
-    user: "${APP_UID}:${DOCKER_GID}"
+      - traefik.http.routers.app-domain.entrypoints=websecure
+      - traefik.http.routers.app-domain.tls=true
+      - traefik.http.routers.app-domain.tls.certresolver=letsencrypt
+      - traefik.http.routers.app-domain.service=app-service
+      - traefik.http.services.app-service.loadbalancer.server.port=3000
     depends_on:
       db:
         condition: service_healthy
       traefik:
         condition: service_started
-    security_opt:
-      - no-new-privileges:true
     read_only: true
-    tmpfs:
-      - /tmp
-      - /var/run
+    security_opt: [no-new-privileges:true]
 
 networks:
   flexibuckets_network:
@@ -110,6 +79,3 @@ networks:
 volumes:
   postgres_data:
     name: flexibuckets_postgres_data
-  app_data:
-  next_cache:
-    driver: local

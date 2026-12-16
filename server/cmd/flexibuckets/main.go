@@ -40,6 +40,22 @@ func main() {
 		fmt.Println(version)
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		port := os.Getenv("PORT")
+		if port == "" {
+			port = "3000"
+		}
+		client := &http.Client{Timeout: 4 * time.Second}
+		res, err := client.Get("http://127.0.0.1:" + port + "/api/v2/health")
+		if err != nil {
+			os.Exit(1)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			os.Exit(1)
+		}
+		return
+	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
 		if len(os.Args) != 3 {
