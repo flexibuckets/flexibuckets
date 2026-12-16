@@ -51,6 +51,7 @@ The Go PostgreSQL/S3 integration suite, desktop Go tests and Windows AMD64 produ
 ## Next work
 
 1. Run native Windows and macOS soak tests before tagging. Verify keychain access, tray controls, start on login, interruption and resume. The roadmap also calls for Android and iOS soak tests once Phase 5 is ready.
+   Share the [macOS test guide](../../desktop/TESTING_MACOS.md) with the Mac tester and record the results here when available.
 2. Start Phase 5 in `docs/v2-plan.md` for Expo pairing, camera-roll and folder backup, network and charging preferences, and basic browse/download. Account for iOS background limits.
 
 The user-owned `public/fumadocs-ui.css` remains untracked. Keep it out of commits and do not push without authorization.

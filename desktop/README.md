@@ -32,3 +32,5 @@ Regenerate the checked-in icons from `desktop/` with `go run ./tools/icon`. The 
 ## Verification
 
 Run `bash scripts/test/integration.sh` from the repository root for the disposable PostgreSQL and S3 integration suite. The engine tests cover interrupted uploads, restart, renames, deletions, empty files, file watching and a simulated file above 5 GiB. Before tagging a release, run a native soak on Windows and macOS and verify login startup, keychain access, tray behavior, network interruption and resume.
+
+See the [macOS test guide](TESTING_MACOS.md) for build steps, a manual checklist and a report template to share with a Mac tester.
