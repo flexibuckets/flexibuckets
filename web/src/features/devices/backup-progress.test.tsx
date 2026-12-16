@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
 import { render, screen } from "@testing-library/react";
 
-import { BackupBanner, BackupProgress, useDeviceProgress, type DeviceProgress } from "./backup-progress";
+import { BackupBanner, BackupProgress, lastUpdate, useDeviceProgress, type DeviceProgress } from "./backup-progress";
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
 
@@ -64,6 +64,25 @@ describe("BackupProgress", () => {
     expect(await screen.findByText(/Not reporting/)).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
+
+  it("never says just now for a stale device", async () => {
+    mockApi([device("d1", "MacBook", prog({ stale: true, updatedAt: new Date(Date.now() - 45_000).toISOString() }))]);
+    renderWith(<Card id="d1" />);
+    const line = await screen.findByText(/Not reporting/);
+    expect(line.textContent).toMatch(/last update 4\d s ago/);
+    expect(line.textContent).not.toMatch(/just now/);
+  });
+});
+
+describe("lastUpdate", () => {
+  const now = new Date("2026-12-16T12:00:00Z");
+  const ago = (s: number) => new Date(now.getTime() - s * 1000).toISOString();
+  it("counts seconds under a minute", () => expect(lastUpdate(ago(45), now)).toBe("45 s ago"));
+  it("never reports under 30 s, since the server only marks stale after 30 s", () => {
+    expect(lastUpdate(ago(5), now)).toBe("30 s ago");
+    expect(lastUpdate(ago(-10), now)).toBe("30 s ago");
+  });
+  it("uses minutes from one minute on", () => expect(lastUpdate(ago(125), now)).toBe("2 min ago"));
 });
 
 describe("BackupBanner", () => {

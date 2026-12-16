@@ -33,13 +33,23 @@ export function useDeviceProgress() {
   });
 }
 
+/**
+ * How long ago a stale device last reported. The server only marks progress
+ * stale after 30 s, so this never says "just now", and it counts seconds
+ * below a minute, where formatRelative would round to "just now".
+ */
+export function lastUpdate(iso: string, now: Date = new Date()): string {
+  const seconds = Math.max(30, Math.floor((now.getTime() - new Date(iso).getTime()) / 1000));
+  return seconds < 60 ? `${seconds} s ago` : formatRelative(iso, now);
+}
+
 export function BackupProgress({ progress: p }: { progress: DeviceProgress | null }) {
   const buckets = useQuery({ queryKey: queryKeys.buckets, queryFn: listBuckets, enabled: !!p });
   if (!p) return null;
   const bucket = buckets.data?.find((b) => b.id === p.bucketId)?.name ?? p.bucketId;
   const pct = percent(p.bytesDone, p.bytesTotal);
   const live = p.state === "uploading" || p.state === "scanning";
-  const stale = p.stale ? <> · last update {formatRelative(p.updatedAt)}</> : null;
+  const stale = p.stale ? <> · last update {lastUpdate(p.updatedAt)}</> : null;
 
   let body;
   if (live && p.stale) body = <p className="text-fg2">Not reporting{stale}</p>;
