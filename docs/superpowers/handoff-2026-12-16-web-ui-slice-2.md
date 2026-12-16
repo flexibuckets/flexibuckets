@@ -24,7 +24,7 @@ Every task ran the same loop: implement with TDD, review against spec and qualit
 | 3 Buckets: connect/edit/remove, sidebar, storage bar | done, reviewed | `a1321f8` |
 | 4 File browser | done, reviewed | `7e3293b` |
 | 5 Upload engine (no UI) | done, reviewed, review fixes re-reviewed | `1c00759`, `af82e81` |
-| **6 Upload UI** | **to do** | |
+| 6 Upload UI | done, reviewed, review fixes re-reviewed | `cb03dd0`, `5fba674` |
 | **7 File actions** | **to do** | |
 | **8 Trash** | **to do** | |
 | **9 Search and preview** | **to do** | |
@@ -34,22 +34,19 @@ Each remaining task is specified in full in the plan file, with its files, inter
 
 ## Remaining tasks
 
-1. **Task 6: Upload UI.** Pickers, drag and drop, folder upload, and a progress card.
-   - Use the engine in `web/src/features/uploads/`: `uploadEngine`, `useUploads()` and `UploadJob`.
-   - On a CORS failure, show `"This bucket doesn't allow uploads from this address."`. Owners also get an `"Allow uploads"` button, which calls `applyCors`.
-   - A dropped folder tree creates each folder path once, with `POST /folders {path}` (Review Focus 5).
-2. **Task 7: File actions.** Download, folder zip, rename, a move picker, and trash with Undo.
+1. **Task 7: File actions.** Download, folder zip, rename, a move picker, and trash with Undo.
    - Export `reportDeleteFailures(status, result)` from `web/src/features/files/delete.ts`. Task 8 reuses it, and it handles the 207 partial-failure toast.
-3. **Task 8: Trash page.** List, restore, purge and empty trash.
+2. **Task 8: Trash page.** List, restore, purge and empty trash.
    - The empty state reads `"Trash is empty"`.
    - Import `reportDeleteFailures` from Task 7.
-4. **Task 9: Search and preview.**
+3. **Task 9: Search and preview.**
    - Search results show a "Showing the first 200…" note.
    - Add a preview panel driven by the `?file=` search param, which Task 4 already sets.
    - PDFs preview in an iframe; the server's CSP already allows it.
-5. **Task 10: End-to-end and visual check.** Run Playwright against the real binary, Postgres and SeaweedFS (setup below). Then check the UI visually in both themes and on mobile. Also check these leftovers from Task 3:
+4. **Task 10: End-to-end and visual check.** Run Playwright against the real binary, Postgres and SeaweedFS (setup below). Then check the UI visually in both themes and on mobile. Also check these leftovers from Task 3:
    - Focus and clicks still work after a dialog opens from the ⋯ menu.
    - The bottom sheet displays correctly under 640px.
+   - Drag and drop of files and folders onto the browser works (Task 6 has no component test for the drop zone or pickers).
 
 After slice 2, run a whole-branch review that triages the deferred minors below, then fix what it flags.
 
@@ -58,6 +55,8 @@ After slice 2, run a whole-branch review that triages the deferred minors below,
 - `reportDeleteFailures(status: number, result: DeleteResult)` lives in `features/files/delete.ts` (Task 7), and Task 8 imports it.
 - Grid image thumbnails use `download?redirect=1&inline=1` even though each one is audit-logged as FILE_DOWNLOAD. There is no thumbnail API, and bytes must not pass through the server.
 - The upload engine refreshes the item listing and stats when a job is done. This happens in `store.ts` at module level, not inside the `useUploads` hook.
+- Upload and New folder show as icon-only buttons under 640px, so phone users can upload and create folders.
+- For providers with no CORS API (Backblaze, iDrive e2, Storj), a CORS upload failure shows owners the provider's manual setup steps (`CorsHelp`) instead of an "Allow uploads" button.
 
 ## Deferred minor findings
 
@@ -76,11 +75,13 @@ These were left for the final review to triage.
   - Pressing Escape during connect skips the CORS step.
   - Clearing the region sends `region: ""`.
 - **Task 4:**
-  - **New folder is hidden under 640px, so phone users can't create folders. Fix this.**
   - New folder flashes for READ_ONLY users while buckets load.
   - The parent folder card's item count is stale after a create.
   - The sort dropdown's reducers are untested.
 - **Task 5:** nine minor findings from review, six still open after the fix round, including network drops reported as `cors` (the brief requires that mapping); also, a synchronous throw from `api.startUpload` would leave a rejected start pinned (the async API cannot trigger it). The review notes lived in a git-ignored workspace, so re-review `web/src/features/uploads/engine.ts` in the final pass.
+- **Task 6:**
+  - The drop zone and pickers have no component test.
+  - "Clear finished" removes done jobs through `engine.cancel`, because the engine has no dedicated clear method. It's harmless, since cancel never aborts a done job.
 
 ## Running it
 
