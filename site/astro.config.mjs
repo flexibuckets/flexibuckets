@@ -1,16 +1,15 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
+import { fileURLToPath } from "node:url";
+import { assertDocsDir, sidebarFromMeta } from "./sidebar.mjs";
+
+const docsDir = fileURLToPath(new URL("../content/docs", import.meta.url));
+assertDocsDir(docsDir);
 
 export default defineConfig({
   site: "https://flexibuckets.com",
   integrations: [starlight({
     title: "FlexiBuckets",
-    sidebar: [
-      { label: "Getting started", autogenerate: { directory: "docs/getting-started" } },
-      { label: "Installation", autogenerate: { directory: "docs/installation" } },
-      { label: "Configuration", autogenerate: { directory: "docs/configuration" } },
-      { label: "Guides", autogenerate: { directory: "docs/guides" } },
-      { label: "API", autogenerate: { directory: "docs/api" } },
-    ],
+    sidebar: sidebarFromMeta(docsDir),
   })],
 });
