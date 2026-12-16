@@ -23,6 +23,7 @@ import (
 	"github.com/flexibuckets/flexibuckets/server/internal/files"
 	"github.com/flexibuckets/flexibuckets/server/internal/server"
 	"github.com/flexibuckets/flexibuckets/server/internal/teams"
+	"github.com/flexibuckets/flexibuckets/server/internal/webhooks"
 )
 
 var version = "2.0.0-dev"
@@ -82,7 +83,14 @@ func run(log *slog.Logger) error {
 		Logger:       log,
 	})
 
-	auditLog := audit.NewPG(pool, log)
+	baseAudit := audit.NewPG(pool, log)
+	hookSvc := webhooks.NewService(pool, webhooks.Options{Cipher: cipher, Audit: baseAudit, Logger: log, AllowPrivate: cfg.WebhookAllowPrivate})
+	if err := hookSvc.SealLegacySecrets(ctx); err != nil {
+		return fmt.Errorf("encrypting webhook secrets: %w", err)
+	}
+	// Every audited action can trigger webhooks.
+	auditLog := webhooks.Tap(baseAudit, hookSvc)
+	go hookSvc.Run(ctx)
 	bucketSvc := buckets.NewService(buckets.NewPGStore(pool), cipher, buckets.Options{
 		Audit:             auditLog,
 		Logger:            log,
@@ -99,8 +107,9 @@ func run(log *slog.Logger) error {
 		apikeys.HTTPOptions{Logger: log, TrustProxy: cfg.TrustProxy})
 
 	srv := &http.Server{
-		Addr:              cfg.ListenAddr,
-		Handler:           server.New(server.Deps{Auth: authHTTP, Buckets: bucketHTTP, Files: fileHTTP, Teams: teamHTTP, APIKeys: keyHTTP, Logger: log, Version: version}),
+		Addr: cfg.ListenAddr,
+		Handler: server.New(server.Deps{Auth: authHTTP, Buckets: bucketHTTP, Files: fileHTTP, Teams: teamHTTP, APIKeys: keyHTTP,
+			Webhooks: webhooks.NewHandler(hookSvc, webhooks.HTTPOptions{Logger: log, TrustProxy: cfg.TrustProxy}), Logger: log, Version: version}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}

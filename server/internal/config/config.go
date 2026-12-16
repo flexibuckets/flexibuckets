@@ -37,6 +37,11 @@ type Config struct {
 	// TrashRetention is how long deleted items stay in the trash before
 	// their objects are deleted. 0 turns the trash off: deletes are final.
 	TrashRetention time.Duration
+	// WebhookAllowPrivate lets webhooks reach loopback and private network
+	// addresses (a LAN n8n or Home Assistant). Off by default, so a user
+	// can't use webhooks to probe the server's network. Link-local and
+	// cloud metadata addresses stay blocked either way.
+	WebhookAllowPrivate bool
 }
 
 func Load() (Config, error) {
@@ -97,6 +102,7 @@ func Load() (Config, error) {
 			c.TrashRetention = d
 		}
 	}
+	c.WebhookAllowPrivate = parseBool(env("WEBHOOK_ALLOW_PRIVATE", "false"))
 	return c, errors.Join(errs...)
 }
 

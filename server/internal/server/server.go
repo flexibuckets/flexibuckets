@@ -13,16 +13,18 @@ import (
 	"github.com/flexibuckets/flexibuckets/server/internal/files"
 	"github.com/flexibuckets/flexibuckets/server/internal/httpx"
 	"github.com/flexibuckets/flexibuckets/server/internal/teams"
+	"github.com/flexibuckets/flexibuckets/server/internal/webhooks"
 )
 
 type Deps struct {
-	Auth    *auth.Handler
-	Buckets *buckets.Handler
-	Files   *files.Handler
-	Teams   *teams.Handler
-	APIKeys *apikeys.Handler
-	Logger  *slog.Logger
-	Version string
+	Auth     *auth.Handler
+	Buckets  *buckets.Handler
+	Files    *files.Handler
+	Teams    *teams.Handler
+	APIKeys  *apikeys.Handler
+	Webhooks *webhooks.Handler
+	Logger   *slog.Logger
+	Version  string
 }
 
 // New returns the root handler.
@@ -43,6 +45,9 @@ func New(d Deps) http.Handler {
 	}
 	if d.APIKeys != nil {
 		d.APIKeys.Routes(mux, d.Auth.RequireSession)
+	}
+	if d.Webhooks != nil {
+		d.Webhooks.Routes(mux, d.Auth.RequireSession)
 	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "Not found")

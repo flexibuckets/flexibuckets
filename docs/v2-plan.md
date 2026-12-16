@@ -85,6 +85,7 @@ Bytes: clients ⇄ S3 directly via presigned (multipart) URLs; server only signs
 
 Measured against the product goal, these are expected by people leaving those services. Proposals, not decisions, except where marked done:
 - **Trash with restore**: done in the Go server (Dec 2026). Deletes go to a per-bucket trash; items are purged after `TRASH_RETENTION` (30 days by default) or by hand. Trashed bytes still count toward storage, since they are still in the bucket. Going back to v1 after using it would show trashed items again.
+- **Webhooks**: done in the Go server (Dec 2026). Queued with retries and a delivery log; v1 receivers keep working (same headers and signature). Upgrade note: v1 webhooks pointing at localhost or a LAN address stop delivering until `WEBHOOK_ALLOW_PRIVATE=true` is set; failed attempts show the reason in the delivery log.
 - **Password-protected links** and per-link download toggle (Nextcloud has both).
 - **Sharing with specific people** in the instance, not only teams and public links.
 - **Previews and thumbnails** for images, PDFs and video, generated without pulling every file through the server.

@@ -15,6 +15,7 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 > - `DELETE /api/teams/[teamId]` fails, because `TeamMember` rows don't cascade (v2 removes them first).
 > - `POST /api/public-upload/submit/[token]` writes `folder/<original name>`, so an uploader can overwrite any file of that name there, and it checks only the size the browser declares (v2: never overwrites, and checks the size that arrived in S3).
 > - v1 API keys had full access and never expired, and regenerating one wrote no audit row. v2 keys can be read-only or expire, every change is audited, and a key can't manage keys.
+> - Webhooks: `GET /api/webhooks` returned every signing secret despite the UI saying it is shown once; secrets were stored in plain text; a webhook could target any address, including cloud metadata and the server's own network; a failed delivery was dropped with no retry or log. v2: secrets encrypted and shown only on create/rotate, link-local always blocked and private addresses only with `WEBHOOK_ALLOW_PRIVATE=true`, six attempts over ~9 hours, a 30-day delivery log, and the webhook turns itself off after 5 deliveries fail in a row. Headers and body stay v1-compatible.
 > - Share tokens are 6 characters from `Math.random()` (v2: 22 random characters; old tokens keep working, and unknown-token lookups are rate-limited per IP).
 >
 > These will not be patched in v1, because v2 replaces it. v2 handlers must require a session (admin for settings) and check ownership or team permission on every id they touch.
@@ -83,9 +84,9 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 | [x] | POST | `/api/v1/folders/[id]/share` | api key / session (same shape) |
 | [x] | POST | `/api/v1/folders` | api key / session (find-or-create, as v1) |
 | [x] | GET | `/api/v1/shared/[shortUrl]` | token (same shape; unknown or expired links are 404, not 200 `null`) |
-| [ ] | DELETE PATCH | `/api/webhooks/[webhookId]` | session |
-| [ ] | POST | `/api/webhooks/[webhookId]/test` | session |
-| [ ] | GET POST | `/api/webhooks` | session |
+| [x] | DELETE PATCH | `/api/webhooks/[webhookId]` → `DELETE PATCH /api/v2/webhooks/{id}` (PATCH: url, events, description, enabled) | session only |
+| [x] | POST | `/api/webhooks/[webhookId]/test` → `POST /api/v2/webhooks/{id}/test` | session only |
+| [x] | GET POST | `/api/webhooks` → `GET POST /api/v2/webhooks`; new: `rotate-secret`, `deliveries`, `deliveries/{id}/redeliver`, `GET /api/v2/webhooks/events` | session only (API keys get 403) |
 
 ## v1 server actions now covered by v2 endpoints
 
