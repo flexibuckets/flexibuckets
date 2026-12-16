@@ -89,7 +89,7 @@ Measured against the product goal, these are expected by people leaving those se
 - **Password-protected links** and per-link download toggle (Nextcloud has both).
 - **Sharing with specific people** in the instance, not only teams and public links.
 - **Previews and thumbnails** for images, PDFs and video, generated without pulling every file through the server.
-- **Recent, starred, and storage overview** views.
+- **Recent, starred, and storage overview** views. The numbers behind a storage overview are done: `GET /api/v2/stats` (per user and per bucket, with trash) and `GET /api/v2/admin/stats`.
 - **File versions**, using S3 bucket versioning where the provider supports it.
 
 ## Explicitly out of scope for v2

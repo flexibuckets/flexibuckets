@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/flexibuckets/flexibuckets/server/internal/crypto"
 )
@@ -19,6 +20,20 @@ type ResetMailer interface {
 
 // ErrBadResetToken: the reset link is unknown, used or expired.
 var ErrBadResetToken = errors.New("auth: reset link is invalid or expired")
+
+// UpdateProfile changes the user's display name.
+func (s *Service) UpdateProfile(ctx context.Context, userID, name string, meta ClientMeta) (User, error) {
+	name = strings.TrimSpace(name)
+	if utf8.RuneCountInString(name) > 100 {
+		return User{}, &ValidationError{"Name must be at most 100 characters"}
+	}
+	u, err := s.store.SetName(ctx, userID, name)
+	if err != nil {
+		return User{}, err
+	}
+	s.audit(ctx, userID, "USER_SETTINGS_UPDATE", meta)
+	return u, nil
+}
 
 // ResetAvailable reports whether "forgot password" can send email.
 func (s *Service) ResetAvailable(ctx context.Context) bool {

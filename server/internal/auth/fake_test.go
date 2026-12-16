@@ -139,6 +139,18 @@ func (f *fakeStore) Audit(_ context.Context, userID, action string, meta auth.Cl
 	return nil
 }
 
+func (f *fakeStore) SetName(_ context.Context, userID, name string) (auth.User, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	u, ok := f.users[userID]
+	if !ok {
+		return auth.User{}, auth.ErrNotFound
+	}
+	u.Name = name
+	f.users[userID] = u
+	return u, nil
+}
+
 func (f *fakeStore) SetPassword(_ context.Context, userID, hash string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -23,6 +23,8 @@ import (
 	"github.com/flexibuckets/flexibuckets/server/internal/email"
 	"github.com/flexibuckets/flexibuckets/server/internal/files"
 	"github.com/flexibuckets/flexibuckets/server/internal/server"
+	"github.com/flexibuckets/flexibuckets/server/internal/settings"
+	"github.com/flexibuckets/flexibuckets/server/internal/stats"
 	"github.com/flexibuckets/flexibuckets/server/internal/teams"
 	"github.com/flexibuckets/flexibuckets/server/internal/webhooks"
 )
@@ -152,7 +154,13 @@ func run(log *slog.Logger) error {
 		Addr: cfg.ListenAddr,
 		Handler: server.New(server.Deps{Auth: authHTTP, Buckets: bucketHTTP, Files: fileHTTP, Teams: teamHTTP, APIKeys: keyHTTP,
 			Webhooks: webhooks.NewHandler(hookSvc, webhooks.HTTPOptions{Logger: log, TrustProxy: cfg.TrustProxy}),
-			Email:    email.NewHandler(mailSvc, email.HTTPOptions{Audit: baseAudit, Logger: log, TrustProxy: cfg.TrustProxy}), Logger: log, Version: version}),
+			Email:    email.NewHandler(mailSvc, email.HTTPOptions{Audit: baseAudit, Logger: log, TrustProxy: cfg.TrustProxy}),
+			Settings: settings.NewHandler(pool, settings.Options{
+				Server: settings.Server{Version: version, PublicURL: cfg.PublicURL, DeploymentMode: cfg.DeploymentMode,
+					TrashRetentionHours: int(cfg.TrashRetention / time.Hour), MaxBucketsPerUser: cfg.MaxBucketsPerUser,
+					WebhookAllowPrivate: cfg.WebhookAllowPrivate},
+				EmailConfigured: mailSvc.Configured, Audit: baseAudit, Logger: log, TrustProxy: cfg.TrustProxy}),
+			Stats: stats.NewHandler(stats.NewService(pool, version, nil), log), Logger: log, Version: version}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}

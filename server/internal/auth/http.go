@@ -70,6 +70,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v2/auth/login", h.login)
 	mux.HandleFunc("POST /api/v2/auth/logout", h.logout)
 	mux.Handle("GET /api/v2/auth/me", h.RequireUser(http.HandlerFunc(h.me)))
+	mux.Handle("PATCH /api/v2/auth/me", h.RequireSession(http.HandlerFunc(h.updateMe)))
 	mux.HandleFunc("POST /api/v2/auth/password/forgot", h.forgotPassword)
 	mux.HandleFunc("POST /api/v2/auth/password/reset", h.resetPassword)
 	mux.Handle("PUT /api/v2/auth/password", h.RequireSession(http.HandlerFunc(h.changePassword)))
@@ -83,6 +84,30 @@ func (h *Handler) setup(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.JSON(w, http.StatusOK, map[string]bool{"needsSetup": needs, "signupsAllowed": allowed,
 		"passwordReset": h.svc.ResetAvailable(r.Context())})
+}
+
+func (h *Handler) updateMe(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name *string `json:"name"`
+	}
+	if !httpx.Decode(w, r, &in, 4<<10) {
+		return
+	}
+	p, _ := FromContext(r.Context())
+	if in.Name == nil {
+		httpx.JSON(w, http.StatusOK, map[string]any{"user": p.User})
+		return
+	}
+	u, err := h.svc.UpdateProfile(r.Context(), p.User.ID, *in.Name, h.meta(r))
+	var ve *ValidationError
+	switch {
+	case errors.As(err, &ve):
+		httpx.Error(w, http.StatusBadRequest, ve.Msg)
+	case err != nil:
+		h.serverError(w, err)
+	default:
+		httpx.JSON(w, http.StatusOK, map[string]any{"user": u})
+	}
 }
 
 func (h *Handler) forgotPassword(w http.ResponseWriter, r *http.Request) {

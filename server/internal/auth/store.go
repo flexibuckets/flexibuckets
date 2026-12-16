@@ -77,6 +77,8 @@ type Store interface {
 	// records lastUsedAt, at most once a minute.
 	UserByAPIKeyHash(ctx context.Context, hash string) (User, APIKey, error)
 
+	// SetName changes the user's display name ("" clears it).
+	SetName(ctx context.Context, userID, name string) (User, error)
 	// SetPassword stores a new bcrypt hash.
 	SetPassword(ctx context.Context, userID, hash string) error
 	// DeleteUserSessions signs a user out everywhere except keepID ("" for

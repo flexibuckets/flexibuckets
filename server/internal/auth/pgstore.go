@@ -159,6 +159,11 @@ func (s *pgStore) UserByAPIKeyHash(ctx context.Context, hash string) (User, APIK
 	return u, k, err
 }
 
+func (s *pgStore) SetName(ctx context.Context, userID, name string) (User, error) {
+	return scanUser(s.pool.QueryRow(ctx, `UPDATE "User" SET "name" = NULLIF($2, ''), "updatedAt" = `+utcNow+`
+		WHERE "id" = $1 RETURNING `+userCols, userID, name))
+}
+
 func (s *pgStore) SetPassword(ctx context.Context, userID, hash string) error {
 	tag, err := s.pool.Exec(ctx, `UPDATE "User" SET "password" = $2, "updatedAt" = `+utcNow+` WHERE "id" = $1`, userID, hash)
 	if err == nil && tag.RowsAffected() == 0 {

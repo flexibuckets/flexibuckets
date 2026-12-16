@@ -13,6 +13,8 @@ import (
 	"github.com/flexibuckets/flexibuckets/server/internal/email"
 	"github.com/flexibuckets/flexibuckets/server/internal/files"
 	"github.com/flexibuckets/flexibuckets/server/internal/httpx"
+	"github.com/flexibuckets/flexibuckets/server/internal/settings"
+	"github.com/flexibuckets/flexibuckets/server/internal/stats"
 	"github.com/flexibuckets/flexibuckets/server/internal/teams"
 	"github.com/flexibuckets/flexibuckets/server/internal/webhooks"
 )
@@ -25,6 +27,8 @@ type Deps struct {
 	APIKeys  *apikeys.Handler
 	Webhooks *webhooks.Handler
 	Email    *email.Handler
+	Settings *settings.Handler
+	Stats    *stats.Handler
 	Logger   *slog.Logger
 	Version  string
 }
@@ -53,6 +57,12 @@ func New(d Deps) http.Handler {
 	}
 	if d.Email != nil {
 		d.Email.Routes(mux, d.Auth.RequireAdminSession)
+	}
+	if d.Settings != nil {
+		d.Settings.Routes(mux, d.Auth.RequireAdminSession)
+	}
+	if d.Stats != nil {
+		d.Stats.Routes(mux, d.Auth.RequireUser, d.Auth.RequireAdmin)
 	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "Not found")

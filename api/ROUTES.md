@@ -55,8 +55,8 @@ Auth column: **session** = calls `auth()`; **api key / session** = `getRequestUs
 | [x] | POST | `/api/public-upload/submit/[token]` → `POST /api/v2/public/upload-links/{token}/uploads` → PUT to S3 → `.../uploads/{id}/complete` (also `GET`, `sign`, `DELETE` to resume or cancel) | token |
 | [x] | POST | `/api/refresh-expiring-shares` → not needed: links without an expiry never expire in v2 | — |
 | [ ] | GET | `/api/session` | session |
-| [ ] | GET POST | `/api/settings/domain` | **none found** |
-| [ ] | POST | `/api/settings/domain/validate` | **none found** |
+| [x] | GET POST | `/api/settings/domain` → replaced by the `PUBLIC_URL` setting (shown read-only in `GET /api/v2/settings`); not ported | — |
+| [x] | POST | `/api/settings/domain/validate` → not ported, see above | — |
 | [x] | GET POST | `/api/settings/email` → `GET PUT DELETE /api/v2/settings/email` | admin session; secrets never returned |
 | [x] | POST | `/api/settings/email/test` → `POST /api/v2/settings/email/test` (`to` defaults to the admin) | admin session |
 | [x] | POST | `/api/share-folder` → `PUT /api/v2/folders/{id}/share` | read-write |
@@ -120,5 +120,8 @@ v1 did much of its work in Next.js server actions (`src/lib/s3.ts`, `src/lib/dbo
 | `generateTeamInviteLink` | `POST /api/v2/teams/{id}/invite-code` (new code), `DELETE` (turn joining by code off) |
 | `removeTeamMemberFiles` | not ported: removing someone keeps their uploads in the team's buckets |
 | team member limits (`maxMembers`, `teamMaxMembers`) | not enforced: a self-hosted instance has no plan limits |
+| `getUserUsage`, `getUserBucketCount`, `getUserFileCount`, `getUserFolderCount` | `GET /api/v2/stats` (counted from rows; per-bucket breakdown) and, for admins, `GET /api/v2/admin/stats` |
+| `toggleSignupAccess`, `getSignupStatus` | `GET PATCH /api/v2/settings` (`allowSignups`; admin session) |
+| (new) edit your name | `PATCH /api/v2/auth/me` |
 | upload link page `/upload/[token]` | web UI page `/u/{token}` (Phase 2); the old path must redirect there. Limits: `maxFileSize` is per file in v2 (v1: per submission), 0 for none |
 | share pages `/shared/[shorturl]`, `/shared/folder/[shorturl]` | web UI page `/s/{token}` (Phase 2); the old page paths must redirect there |
