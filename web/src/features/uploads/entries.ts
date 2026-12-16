@@ -1,5 +1,7 @@
 import type { FolderItem } from "@/api/files";
 import { createFolderPath } from "@/api/files";
+import { queryKeys } from "@/api/client";
+import { queryClient } from "@/lib/query-client";
 import { uploadEngine } from "./store";
 
 export type UploadEntry = { file: File; relPath: string };
@@ -79,6 +81,7 @@ export function planFolders(entries: UploadEntry[]): string[] {
 type Deps = {
   createFolderPath: (bucketId: string, path: string, parentId: string | null) => Promise<Pick<FolderItem, "id">>;
   add: typeof uploadEngine.add;
+  invalidate: (bucketId: string, folderId: string | null) => void;
 };
 
 /** Create the folders the entries live in (once each), then queue the files into them. */
@@ -86,12 +89,19 @@ export async function uploadEntries(
   bucketId: string,
   folderId: string | null,
   entries: UploadEntry[],
-  deps: Deps = { createFolderPath, add: (f) => uploadEngine.add(f) },
+  deps: Deps = {
+    createFolderPath,
+    add: (f) => uploadEngine.add(f),
+    invalidate: (b, f) => void queryClient.invalidateQueries({ queryKey: queryKeys.items(b, f) }),
+  },
 ): Promise<void> {
   if (entries.length === 0) return;
   const ids = new Map<string, string | null>([["", folderId]]);
-  for (const dir of planFolders(entries)) {
+  const dirs = planFolders(entries);
+  for (const dir of dirs) {
     ids.set(dir, (await deps.createFolderPath(bucketId, dir, folderId)).id);
   }
+  // Finished jobs only refresh their own folder, so the new top-level folders need a refresh here.
+  if (dirs.length > 0) deps.invalidate(bucketId, folderId);
   deps.add(entries.map(({ file, relPath }) => ({ file, bucketId, folderId: ids.get(dirOf(relPath)) ?? folderId })));
 }

@@ -3,9 +3,10 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { ApiError } from "@/api/client";
-import { applyCors } from "@/api/buckets";
+import { applyCors, NO_CORS_PROVIDERS } from "@/api/buckets";
 import { Button } from "@/components/ui/button";
-import { useBucketAccess } from "@/features/buckets/use-current-bucket";
+import { CorsHelp } from "@/features/buckets/cors-help";
+import { useBucketInfo } from "@/features/buckets/use-current-bucket";
 import { formatBytes, formatDuration } from "@/lib/format";
 import { CORS_MESSAGE, type UploadJob } from "./engine";
 import { uploadEngine, useUploads } from "./store";
@@ -39,7 +40,9 @@ function IconButton({ label, onClick, children }: { label: string; onClick: () =
 }
 
 function Row({ job }: { job: UploadJob }) {
-  const access = useBucketAccess(job.bucketId);
+  const bucket = useBucketInfo(job.bucketId);
+  const access = bucket?.access;
+  const noCorsApi = bucket?.provider !== undefined && NO_CORS_PROVIDERS.includes(bucket.provider);
   const [allowing, setAllowing] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const pct = job.size > 0 ? Math.min(100, (job.loaded / job.size) * 100) : job.status === "done" ? 100 : 0;
@@ -109,7 +112,9 @@ function Row({ job }: { job: UploadJob }) {
             {cors ? CORS_MESSAGE : (job.error?.message ?? "Upload failed")}
           </p>
           {cors ? (
-            access?.role === "owner" ? (
+            access?.role === "owner" && noCorsApi ? (
+              <CorsHelp provider={bucket?.provider} />
+            ) : access?.role === "owner" ? (
               <Button size="sm" className="justify-self-start" disabled={allowing} onClick={() => void allow()}>
                 Allow uploads
               </Button>

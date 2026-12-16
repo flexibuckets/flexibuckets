@@ -79,12 +79,13 @@ describe("uploadEntries", () => {
   it("creates each folder path once and sends files to the right folder ids", async () => {
     const createFolderPath = vi.fn(async (_b: string, path: string) => ({ id: `id:${path}` }));
     const add = vi.fn();
+    const invalidate = vi.fn();
     const entries = [
       { file: file("c.txt"), relPath: "a/b/c.txt" },
       { file: file("d.txt"), relPath: "a/d.txt" },
       { file: file("e.txt"), relPath: "e.txt" },
     ];
-    await uploadEntries("b1", "root", entries, { createFolderPath: createFolderPath as never, add });
+    await uploadEntries("b1", "root", entries, { createFolderPath: createFolderPath as never, add, invalidate });
     expect(createFolderPath.mock.calls.map((c) => c.slice(0, 3))).toEqual([
       ["b1", "a", "root"],
       ["b1", "a/b", "root"],
@@ -95,5 +96,25 @@ describe("uploadEntries", () => {
       ["d.txt", "id:a"],
       ["e.txt", "root"],
     ]);
+  });
+
+  it("refreshes the target listing so the new folders show up", async () => {
+    const invalidate = vi.fn();
+    await uploadEntries("b1", "root", [{ file: file("c.txt"), relPath: "a/c.txt" }], {
+      createFolderPath: (async () => ({ id: "fa" })) as never,
+      add: vi.fn(),
+      invalidate,
+    });
+    expect(invalidate).toHaveBeenCalledWith("b1", "root");
+  });
+
+  it("does not touch listings when no folders are created", async () => {
+    const invalidate = vi.fn();
+    await uploadEntries("b1", null, [{ file: file("c.txt"), relPath: "c.txt" }], {
+      createFolderPath: vi.fn() as never,
+      add: vi.fn(),
+      invalidate,
+    });
+    expect(invalidate).not.toHaveBeenCalled();
   });
 });

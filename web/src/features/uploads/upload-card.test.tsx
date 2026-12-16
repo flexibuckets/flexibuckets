@@ -14,7 +14,7 @@ import { UploadCard } from "./upload-card";
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
 
-function bucket(role: "owner" | "team"): Bucket {
+function bucket(role: "owner" | "team", provider?: Bucket["provider"]): Bucket {
   return {
     id: "b1",
     name: "photos",
@@ -23,6 +23,7 @@ function bucket(role: "owner" | "team"): Bucket {
     region: "auto",
     accessKeyHint: "x",
     access: { role, permission: "FULL_ACCESS" },
+    provider,
     team: null,
     createdAt: "",
     updatedAt: "",
@@ -33,13 +34,13 @@ function job(over: Partial<UploadJob>): UploadJob {
   return { id: "j1", name: "a.mp4", size: 100, bucketId: "b1", folderId: null, status: "uploading", loaded: 0, speed: 0, eta: null, ...over };
 }
 
-function setup(role: "owner" | "team") {
+function setup(role: "owner" | "team", provider?: Bucket["provider"]) {
   const calls: string[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push(`${init?.method ?? "GET"} ${url}`);
-      if (url.endsWith("/buckets")) return json({ buckets: [bucket(role)] });
+      if (url.endsWith("/buckets")) return json({ buckets: [bucket(role, provider)] });
       return json({ applied: true });
     }),
   );
@@ -77,6 +78,14 @@ describe("UploadCard", () => {
     jobs = [job({ status: "error", error: { code: "cors", message: "x" } })];
     setup("team");
     expect(await screen.findByText("Ask the bucket owner to allow uploads from this address.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Allow uploads" })).toBeNull();
+  });
+
+  it("shows manual CORS steps instead of Allow uploads for providers without a CORS API", async () => {
+    jobs = [job({ status: "error", error: { code: "cors", message: "x" } })];
+    setup("owner", "BACKBLAZE");
+    expect(await screen.findByText("This bucket doesn't allow uploads from this address.")).toBeInTheDocument();
+    expect(await screen.findByText(/CORS Rules/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Allow uploads" })).toBeNull();
   });
 
