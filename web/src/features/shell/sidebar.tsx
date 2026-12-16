@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Box, Folder, MoreHorizontal, Plus, Settings, Share2, Trash2, Upload, Users, type LucideIcon } from "lucide-react";
+import { Activity, BarChart3, Box, Folder, MoreHorizontal, Plus, Settings, Share2, Trash2, Upload, Users, type LucideIcon } from "lucide-react";
 
 import { queryKeys } from "@/api/client";
 import { listBuckets, type Bucket } from "@/api/buckets";
@@ -21,6 +21,8 @@ const NAV: NavItem[] = [
   { label: "Shared", to: "/shared", icon: Share2, live: true },
   { label: "Upload links", to: "/upload-links", icon: Upload, live: true },
   { label: "Teams", to: "/teams", icon: Users, live: true },
+  { label: "Activity", to: "/activity", icon: Activity, live: true },
+  { label: "Storage", to: "/stats", icon: BarChart3, live: true },
 ];
 
 function TrashLink({ onNavigate }: { onNavigate?: () => void }) {
@@ -144,7 +146,7 @@ export function Sidebar({ onNavigate, className }: { onNavigate?: () => void; cl
         </ul>
       </div>
       <div className="mt-1">
-        <ComingSoon to="/settings" icon={Settings} label="Settings" />
+        <NavLink item={{ to: "/settings", icon: Settings, label: "Settings", live: true }} onNavigate={onNavigate} />
       </div>
       <StorageBar />
     </aside>

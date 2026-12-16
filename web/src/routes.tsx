@@ -28,6 +28,8 @@ import { PublicSharePage, PublicUploadPage } from "@/features/public/pages";
 import { SharedPage } from "@/features/shares/share";
 import { UploadLinksPage } from "@/features/manage/links";
 import { JoinTeamPage, TeamPage, TeamsPage } from "@/features/manage/teams";
+import { SettingsPage } from "@/features/manage/settings";
+import { ActivityPage, StatsPage } from "@/features/manage/activity";
 
 export type RouterContext = { queryClient: QueryClient };
 
@@ -146,6 +148,13 @@ const teamRoute = createRoute({ getParentRoute: () => appLayout, path: "/teams/$
 const joinRoute = createRoute({ getParentRoute: () => appLayout, path: "/join/$code", component: function Join() {
   return <JoinTeamPage code={joinRoute.useParams().code} />;
 } });
+const settingsRoute = createRoute({ getParentRoute: () => appLayout, path: "/settings", component: SettingsPage });
+const settingsSectionRoute = createRoute({ getParentRoute: () => appLayout, path: "/settings/$section", component: function SettingsSection() {
+  return <SettingsPage key={settingsSectionRoute.useParams().section} section={settingsSectionRoute.useParams().section} />;
+} });
+const activityRoute = createRoute({ getParentRoute: () => appLayout, path: "/activity", component: ActivityPage });
+const statsRoute = createRoute({ getParentRoute: () => appLayout, path: "/stats", component: StatsPage });
+
 const setupRoute = createRoute({
   getParentRoute: () => publicLayout,
   path: "/setup",
@@ -217,7 +226,8 @@ const routeTree = rootRoute.addChildren([
   publicShareRoute,
   publicUploadRoute,
   publicLayout.addChildren([setupRoute, signinRoute, registerRoute, forgotRoute, resetRoute]),
-  appLayout.addChildren([homeRoute, bucketRoute, bucketSearchRoute, bucketTrashRoute, trashRoute, sharedRoute, linksRoute, teamsRoute, teamRoute, joinRoute, notFoundRoute]),
+  appLayout.addChildren([homeRoute, bucketRoute, bucketSearchRoute, bucketTrashRoute, trashRoute, sharedRoute, linksRoute,
+    teamsRoute, teamRoute, joinRoute, settingsRoute, settingsSectionRoute, activityRoute, statsRoute, notFoundRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

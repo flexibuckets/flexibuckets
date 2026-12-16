@@ -197,7 +197,7 @@ describe("shell", () => {
     setup("/");
     const shared = await screen.findByRole("link", { name: "Shared" });
     expect(shared).toHaveAttribute("href", "/shared");
-    expect(await screen.findByRole("link", { name: "Settings" })).toHaveAttribute("aria-disabled", "true");
+    expect(await screen.findByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
   });
 });
 
