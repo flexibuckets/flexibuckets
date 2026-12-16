@@ -136,6 +136,24 @@ describe("auth screens", () => {
     expect(screen.queryByRole("link", { name: "Create an account" })).not.toBeInTheDocument();
   });
 
+  it("sign in shows an ask-your-admin line when password reset is off", async () => {
+    mockApi({ passwordReset: false });
+    open("/signin");
+    expect(await screen.findByText("Forgot your password? Ask your admin.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Forgot password?" })).not.toBeInTheDocument();
+  });
+
+  it("forgot-password explains reset is unavailable and shows no form when password reset is off", async () => {
+    mockApi({ passwordReset: false });
+    open("/forgot-password");
+    expect(
+      await screen.findByText("Password reset by email isn't set up on this server. Ask your admin."),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send reset link" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to sign in" })).toHaveAttribute("href", "/signin");
+  });
+
   it("register shows the sign-ups-off message when signupsAllowed is false", async () => {
     mockApi({ signupsAllowed: false });
     open("/register");

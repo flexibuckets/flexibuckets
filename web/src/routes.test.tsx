@@ -11,6 +11,7 @@ type Mock = {
   stats?: unknown;
   statsFails?: boolean;
   networkDown?: boolean;
+  crash?: boolean;
 };
 
 const json = (status: number, body: unknown) =>
@@ -32,6 +33,7 @@ function mockApi(m: Mock = {}) {
     const path = String(input).replace("/api/v2", "");
     calls.push(`${init?.method ?? "GET"} ${path}`);
     if (m.networkDown) throw new TypeError("Failed to fetch");
+    if (m.crash) throw new Error("render bug");
     switch (path) {
       case "/auth/setup":
         return json(200, { needsSetup: !!m.needsSetup, signupsAllowed: true, passwordReset: false });
@@ -143,6 +145,16 @@ describe("route guards", () => {
     const { router } = setup("/");
     expect(await screen.findByText("Can't reach the server. Check your connection and reload.")).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/");
+    spy.mockRestore();
+  });
+
+  it("any other error shows a generic message with a reload button", async () => {
+    mockApi({ crash: true });
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    setup("/");
+    expect(await screen.findByText("Something went wrong. Reload the page to try again.")).toBeInTheDocument();
+    expect(screen.queryByText(/Can't reach the server/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
     spy.mockRestore();
   });
 });

@@ -58,7 +58,9 @@ export function SigninScreen({ setup, next }: { setup: SetupState; next?: string
               <Link to="/forgot-password" className={`text-sm ${link}`}>
                 Forgot password?
               </Link>
-            ) : null
+            ) : (
+              <span className="text-sm text-fg3">Forgot your password? Ask your admin.</span>
+            )
           }
         />
       </form>

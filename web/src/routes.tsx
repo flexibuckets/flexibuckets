@@ -11,6 +11,7 @@ import {
 
 import { getSetup, me } from "@/api/auth";
 import { ApiError, queryKeys } from "@/api/client";
+import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/ui/logo";
 import { AppShell } from "@/features/shell/app-shell";
 import { ForgotScreen } from "@/features/auth/forgot";
@@ -35,7 +36,9 @@ function RootError({ error }: ErrorComponentProps) {
   const message =
     error instanceof ApiError
       ? error.message
-      : "Can't reach the server. Check your connection and reload.";
+      : error instanceof TypeError
+        ? "Can't reach the server. Check your connection and reload."
+        : "Something went wrong. Reload the page to try again.";
   return (
     <div className="grid min-h-screen place-items-center bg-bg px-6 text-center text-fg">
       <div className="grid justify-items-center gap-4">
@@ -43,6 +46,11 @@ function RootError({ error }: ErrorComponentProps) {
         <p role="alert" className="text-sm text-fg2">
           {message}
         </p>
+        {error instanceof ApiError ? null : (
+          <Button variant="secondary" onClick={() => window.location.reload()}>
+            Reload
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -121,7 +129,9 @@ const forgotRoute = createRoute({
   getParentRoute: () => publicLayout,
   path: "/forgot-password",
   beforeLoad: needsSetupGuard,
-  component: ForgotScreen,
+  component: function Forgot() {
+    return <ForgotScreen setup={forgotRoute.useRouteContext().session.setup} />;
+  },
 });
 
 const resetRoute = createRoute({

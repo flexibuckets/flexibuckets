@@ -1,13 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { forgotPassword } from "@/api/auth";
+import { forgotPassword, type SetupState } from "@/api/auth";
 import { AuthLayout } from "@/components/auth-layout";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { SubmitRow, useAuthForm } from "./form";
 
-export function ForgotScreen() {
+export function ForgotScreen({ setup }: { setup: SetupState }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
 
@@ -23,14 +23,18 @@ export function ForgotScreen() {
   return (
     <AuthLayout
       title="Reset your password"
-      subtitle="Enter your email and we'll send a reset link."
+      subtitle={setup.passwordReset ? "Enter your email and we'll send a reset link." : undefined}
       footer={
         <Link to="/signin" className="font-bold text-accent hover:underline">
           Back to sign in
         </Link>
       }
     >
-      {sent ? (
+      {!setup.passwordReset ? (
+        <p role="status" className="text-sm text-fg2">
+          Password reset by email isn't set up on this server. Ask your admin.
+        </p>
+      ) : sent ? (
         <p role="status" className="text-sm text-fg2">
           If an account exists for that email, a reset link is on its way.
         </p>

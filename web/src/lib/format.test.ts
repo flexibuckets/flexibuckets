@@ -10,6 +10,7 @@ describe("formatBytes", () => {
   it("keeps bytes whole and moves up a unit instead of showing 1024", () => {
     expect(formatBytes(5)).toBe("5 B");
     expect(formatBytes(512)).toBe("512 B");
+    expect(formatBytes(0.5)).toBe("1 B");
     expect(formatBytes(1024 * 1023.9)).toBe("1.0 MB");
   });
   it("caps at TB and survives bad input", () => {
