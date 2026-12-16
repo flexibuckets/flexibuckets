@@ -1,6 +1,6 @@
 # Backup and upload progress: design
 
-Date: 2026-12-16. Status: proposed.
+Date: 2026-12-16. Status: built (commits 8f73b43..c57935e).
 
 ## Why
 
@@ -68,7 +68,7 @@ Nothing is uploaded twice. The device upload uses `ConflictReplace`, so a repeat
   - state: idle, scanning, uploading, paused or error;
   - the mapping's local path, bucket id and prefix;
   - the current file, files and bytes done and total, speed, and ETA.
-- The device sends it about every 3 seconds while active, and once when it goes idle.
+- The device sends it at most every 3 seconds while active. It keeps only the newest pending report, so the final idle or paused report is never dropped, and it retries a 429 once.
 - The server keeps it **in memory only**, keyed by device id. There is no migration, and it is lost on restart, which is acceptable.
 - `GET /api/v2/devices` includes `progress` (or null) for the caller's devices. Data older than 30 seconds is reported as stale.
 - The request size is limited, and it is rate-limited like the other device routes.

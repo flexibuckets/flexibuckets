@@ -64,7 +64,18 @@ The app bundle is unsigned and unnotarized. Only open a build from a source you 
    ~~~
 
 9. Confirm reopening the app restores the pairing through Keychain. Record any unexpected Keychain prompts or errors. Enable **Start on login** in **Preferences**, save, then log out and back in. Check the menu bar and add a file to confirm backup runs. Disable the setting afterward.
-10. Leave the app running for at least an hour. Add a few files and check recent activity and the web app for errors. Note any sleep/wake or network issues.
+10. Check backup progress. Create 50 small files in the watched folder:
+
+    ~~~bash
+    mkdir -p "$TEST_DIR/many" && for i in $(seq 1 50); do head -c 200000 /dev/urandom > "$TEST_DIR/many/file-$i.bin"; done
+    ~~~
+
+    - **Recent activity:** each file appears **once**, changing from "Uploading" to "Backed up". Before this fix, each file showed twice and only about half fit in the list.
+    - **Progress section:** the desktop app shows an overall bar (files and size done, speed and time left) and a bar for the current file. When the upload finishes, it shows "Up to date".
+    - **Web app, Devices page** (Settings → Devices): the device shows the same progress, with the local folder → bucket line.
+    - **Banner:** while the upload runs, a "Backing up from <device>" banner appears at the top of every page. It disappears within about 30 seconds of the upload finishing or the app quitting.
+    - **Menu bar tooltip:** while uploading, it reads "Uploading · N% · … left".
+11. Leave the app running for at least an hour. Add a few files and check recent activity and the web app for errors. Note any sleep/wake or network issues.
 
 ## Report and clean up
 
