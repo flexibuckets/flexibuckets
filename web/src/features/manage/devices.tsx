@@ -1,12 +1,11 @@
 import { useState } from "react";
 import { Action, confirmAction, Loading, Panel, useChange, useResource } from "./common";
+import { BackupProgress, useDeviceProgress, type Device } from "@/features/devices/backup-progress";
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import { me } from "@/api/auth";
 import { queryKeys } from "@/api/client";
 
-type Scope = { bucketId: string; prefixes: string[] };
-type Device = { id: string; name: string; platform: string; userEmail: string; lastSeen: string | null; revokedAt: string | null; scope: Scope[] | null };
 type Policy = { id: string; name: string; prefixes: string[] | null };
 
 function ScopeEditor({ device, buckets }: { device: Device; buckets: Policy[] }) {
@@ -64,7 +63,7 @@ function PolicyEditor({ policy }: { policy: Policy }) {
 
 export function DevicesPage() {
   const user = useQuery({ queryKey: queryKeys.me, queryFn: me });
-  const devices = useResource<{ devices: Device[] }>("/devices");
+  const devices = useDeviceProgress();
   const policies = useResource<{ policies: Policy[] }>("/devices/policies");
   const change = useChange();
   const [code, setCode] = useState("");
@@ -79,6 +78,7 @@ export function DevicesPage() {
       {devices.data?.devices.map((d) => <div key={d.id} className="flex flex-wrap items-center gap-3 border-t border-line py-2">
         <span>{d.name} · {d.platform} · {d.revokedAt ? "Revoked" : d.lastSeen ? "Last seen " + new Date(d.lastSeen).toLocaleString() : "Paired"}{user.data?.isAdmin && d.userEmail ? ` · ${d.userEmail}` : ""}</span>
         {!d.revokedAt && <Action danger onClick={() => confirmAction("Revoke this device?", () => void change("/devices/" + encodeURIComponent(d.id), "DELETE"))}>Revoke</Action>}
+        {!d.revokedAt && <BackupProgress progress={d.progress} />}
         {!d.revokedAt && user.data?.isAdmin && <ScopeEditor key={JSON.stringify(d.scope)} device={d} buckets={policies.data?.policies ?? []} />}
       </div>)}
     </Loading></Panel>

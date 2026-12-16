@@ -3,6 +3,7 @@ import { Outlet } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { BackupBanner } from "@/features/devices/backup-progress";
 import { UploadCard } from "@/features/uploads/upload-card";
 import { BucketDialogsProvider } from "@/features/buckets/bucket-dialogs";
 import { Sidebar } from "./sidebar";
@@ -50,6 +51,7 @@ export function AppShell() {
       </Dialog.Root>
       <div className="flex min-w-0 flex-col">
         <Topbar menuRef={menuRef} onOpenMenu={() => setOpen(true)} />
+        <BackupBanner />
         <main className="px-4 pb-7 pt-2 min-[860px]:px-7">
           <Outlet />
         </main>
