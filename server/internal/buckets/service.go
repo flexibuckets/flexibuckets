@@ -318,7 +318,9 @@ func (s *Service) Create(ctx context.Context, act Actor, in Input) (View, CORSRe
 	}
 	s.audit.Log(ctx, s.entry(act, "BUCKET_ADD", c, map[string]any{"endpoint": c.Endpoint, "region": c.Region, "provider": c.Provider}))
 	cors := CORSResult{Reason: noOriginsReason}
-	if s.corsOrigins != nil {
+	if slices.Contains(noCORSProviders, c.Provider) {
+		cors.Reason = noCORSReason
+	} else if s.corsOrigins != nil {
 		if origins := s.corsOrigins(); len(origins) > 0 {
 			// The bucket is connected either way, and CORS can be set again
 			// from its settings, so a failure is reported, not returned.
@@ -426,6 +428,8 @@ func (s *Service) Delete(ctx context.Context, act Actor, id string) error {
 // Providers whose S3 API has no PutBucketCors; CORS is set in their own console.
 var noCORSProviders = []string{"STORJ", "IDRIVE", "BACKBLAZE"}
 
+const noCORSReason = "This provider does not support setting CORS through the S3 API. Set it in the provider's console."
+
 const noOriginsReason = "No address to allow yet. Set the instance domain or PUBLIC_URL."
 
 type CORSResult struct {
@@ -448,7 +452,7 @@ func (s *Service) ConfigureCORS(ctx context.Context, act Actor, id string, origi
 		return CORSResult{}, err
 	}
 	if slices.Contains(noCORSProviders, r.Provider) {
-		return CORSResult{Applied: false, Reason: "This provider does not support setting CORS through the S3 API. Set it in the provider's console."}, nil
+		return CORSResult{Applied: false, Reason: noCORSReason}, nil
 	}
 	c, err := s.conn(r.Credential)
 	if err != nil {
@@ -503,7 +507,7 @@ func (s *Service) SyncCORS(ctx context.Context, origins []string, reason string)
 func (s *Service) mergeCORS(ctx context.Context, c Credential, origins []string, reason string) CORSSync {
 	res := CORSSync{BucketID: c.ID, Bucket: c.Bucket, UserID: c.UserID}
 	if slices.Contains(noCORSProviders, c.Provider) {
-		res.Skipped, res.Error = true, "This provider does not support setting CORS through the S3 API. Set it in the provider's console."
+		res.Skipped, res.Error = true, noCORSReason
 		return res
 	}
 	conn, err := s.conn(c)

@@ -91,6 +91,15 @@ func TestCreateReportsCORS(t *testing.T) {
 			t.Fatalf("cors = %+v, calls = %d", got.CORS, s3.calls)
 		}
 	})
+	t.Run("provider without a CORS API and no origins", func(t *testing.T) {
+		s3 := &corsS3{}
+		body := strings.Replace(generic, `"region"`, `"provider":"STORJ","region"`, 1)
+		w, got := createWithCORS(t, s3, nil, body)
+		want(t, w, 201)
+		if got.CORS.Applied || got.CORS.Reason != noCORSReason || s3.calls != 0 {
+			t.Fatalf("cors = %+v, calls = %d", got.CORS, s3.calls)
+		}
+	})
 	t.Run("merge fails", func(t *testing.T) {
 		s3 := &corsS3{err: errors.New("access denied")}
 		w, got := createWithCORS(t, s3, origins, generic)
