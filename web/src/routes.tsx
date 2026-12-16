@@ -22,6 +22,7 @@ import { SetupScreen } from "@/features/auth/setup";
 import { SigninScreen } from "@/features/auth/signin";
 import { FileBrowser, validateBrowserSearch } from "@/features/files/browser";
 import { Home, NotFound } from "@/features/home/home";
+import { TrashPage } from "@/features/trash/trash-page";
 
 export type RouterContext = { queryClient: QueryClient };
 
@@ -103,6 +104,23 @@ const bucketRoute = createRoute({
   validateSearch: validateBrowserSearch,
   component: FileBrowser,
 });
+const bucketTrashRoute = createRoute({
+  getParentRoute: () => appLayout,
+  path: "/b/$bucketId/trash",
+  component: function BucketTrash() {
+    const { bucketId } = bucketTrashRoute.useParams();
+    return <TrashPage bucketId={bucketId} />;
+  },
+});
+const trashRoute = createRoute({
+  getParentRoute: () => appLayout,
+  path: "/trash",
+  beforeLoad: async ({ context }) => {
+    const buckets = await context.queryClient.ensureQueryData({ queryKey: queryKeys.buckets, queryFn: listBuckets });
+    if (buckets.length === 0) throw redirect({ to: "/" });
+    throw redirect({ to: "/b/$bucketId/trash", params: { bucketId: buckets[0].id } });
+  },
+});
 const notFoundRoute = createRoute({ getParentRoute: () => appLayout, path: "$", component: NotFound });
 
 const setupRoute = createRoute({
@@ -159,7 +177,7 @@ const resetRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   publicLayout.addChildren([setupRoute, signinRoute, registerRoute, forgotRoute, resetRoute]),
-  appLayout.addChildren([homeRoute, bucketRoute, notFoundRoute]),
+  appLayout.addChildren([homeRoute, bucketRoute, bucketTrashRoute, trashRoute, notFoundRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

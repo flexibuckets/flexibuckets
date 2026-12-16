@@ -7,6 +7,7 @@ import { listBuckets, type Bucket } from "@/api/buckets";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Logo } from "@/components/ui/logo";
 import { useBucketDialogs } from "@/features/buckets/bucket-dialogs";
+import { useCurrentBucketId } from "@/features/buckets/use-current-bucket";
 import { cn } from "@/lib/utils";
 import { StorageBar } from "./storage-bar";
 
@@ -14,14 +15,27 @@ const row = "flex items-center gap-2.5 rounded-ctl px-2.5 py-2 text-[14.5px] tex
 
 type NavItem = { label: string; to: string; icon: LucideIcon; live: boolean };
 
-// Only Files exists in slice 1. The rest keep the final layout and arrive in later slices.
+// Unavailable sections keep their place until their screens arrive.
 const NAV: NavItem[] = [
   { label: "Files", to: "/", icon: Folder, live: true },
   { label: "Shared", to: "/shared", icon: Share2, live: false },
   { label: "Upload links", to: "/upload-links", icon: Upload, live: false },
   { label: "Teams", to: "/teams", icon: Users, live: false },
-  { label: "Trash", to: "/", icon: Trash2, live: false },
 ];
+
+function TrashLink({ onNavigate }: { onNavigate?: () => void }) {
+  const bucketId = useCurrentBucketId();
+  const style = cn(row, "hover:bg-fill-hover");
+  const active = { className: "bg-hover font-bold !text-fg shadow-card [&_svg]:text-accent" };
+  const label = <><Trash2 className="h-[18px] w-[18px]" />Trash</>;
+  return bucketId ? (
+    <Link to="/b/$bucketId/trash" params={{ bucketId }} onClick={onNavigate} className={style} activeProps={active}>
+      {label}
+    </Link>
+  ) : (
+    <Link to="/trash" onClick={onNavigate} className={style} activeProps={active}>{label}</Link>
+  );
+}
 
 function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
   const Icon = item.icon;
@@ -105,6 +119,7 @@ export function Sidebar({ onNavigate, className }: { onNavigate?: () => void; cl
         {NAV.map((item) => (
           <NavLink key={item.label} item={item} onNavigate={onNavigate} />
         ))}
+        <TrashLink onNavigate={onNavigate} />
       </nav>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="px-2.5 pb-1.5 pt-4 text-[13px] font-bold text-muted">Buckets</div>
