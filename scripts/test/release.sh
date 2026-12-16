@@ -15,10 +15,11 @@ GITHUB_REPOSITORY=flexibuckets/flexibuckets
 GITHUB_SERVER_URL=https://github.com
 tip=$GITHUB_SHA
 existing=false
+other_tag=
 git() {
   case "$1" in
     rev-parse) echo "$GITHUB_SHA" ;;
-    show-ref) [[ $4 == "refs/tags/v$expected" && $existing == true ]] ;;
+    show-ref) [[ $4 == "refs/tags/$other_tag" || ( $4 == "refs/tags/v$expected" && $existing == true ) ]] ;;
     *) exit 2 ;;
   esac
 }
@@ -45,10 +46,17 @@ assert_output() {
     exit 1
   fi
 }
-for bad in '' '1.1.7' '2.01.0' '2.1' '2.0.0-' '2.0.0:latest' $'2.0.0\nextra=1'; do
+for bad in '' '1.1.7' '2.01.0' '2.0.00' '2.0.001' '2.1' '2.0.0-' '2.0.0:latest' $'2.0.0\nextra=1'; do
   echo "$bad" > version.txt
   if bash scripts/release/version.sh 2>/dev/null; then exit 1; fi
 done
+expected=2.0.01
+echo "$expected" > version.txt
+publish > output
+assert_output "$GITHUB_REPOSITORY:2.0.01"
+assert_output "$GITHUB_REPOSITORY:latest"
+grep -Fq "release create v2.0.01 --target $GITHUB_SHA --title v2.0.01 --generate-notes --latest " output
+
 expected=2.0.1
 echo "$expected" > version.txt
 publish > output
@@ -57,6 +65,10 @@ assert_output "$GITHUB_REPOSITORY:2.0.1"
 assert_output "$GITHUB_REPOSITORY:latest"
 grep -Fq "release create v2.0.1 --target $GITHUB_SHA --title v2.0.1 --generate-notes --latest " output
 
+other_tag=v2.0.01
+if publish > output 2>&1; then exit 1; fi
+if grep -Eq 'release create|flexibuckets/flexibuckets:' output; then exit 1; fi
+other_tag=
 existing=true
 publish > output
 assert_output "$GITHUB_REPOSITORY:abc123"

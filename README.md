@@ -24,7 +24,7 @@ After any install, open your URL, create the first account (it becomes the admin
 
 1. **New → Git source**: pick this repository and branch.
 2. Set the build strategy to **Compose**, **Base Directory** to `/`, and **Docker Compose Location** to `/docker-compose.platform.yml`.
-3. Under **Environment Variables**, set `POSTGRES_PASSWORD`, `ENCRYPTION_KEY`, `PUBLIC_URL` (for example `https://files.example.com`) and `APP_VERSION` (for example `2.0.0`).
+3. Under **Environment Variables**, set `POSTGRES_PASSWORD`, `ENCRYPTION_KEY`, `PUBLIC_URL` (for example `https://files.example.com`) and `APP_VERSION` (for example `2.0.01`).
 4. Under **Domains**, give the `app` service `https://files.example.com:3000`. The `:3000` tells Coolify which container port to use; visitors still use 443.
 5. Click **Deploy**.
 
@@ -104,8 +104,8 @@ To set it up by hand instead:
 ### Updating
 
 1. Back up the database and keep your `ENCRYPTION_KEY`.
-2. Set `APP_VERSION` to the new release, or pull the new image.
-3. Redeploy. Migrations run automatically when the app starts.
+2. Set `APP_VERSION=2.0.01` in `.env` or your deployment settings. Keep the leading zero in the patch number.
+3. Run `docker compose pull app && docker compose up -d --wait app` in the installation directory, or redeploy on Coolify or Dokploy. Migrations run automatically when the app starts.
 
 ## Build from source
 

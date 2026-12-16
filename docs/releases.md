@@ -2,7 +2,7 @@
 
 ## Publish a version
 
-1. Set [version.txt](../version.txt) to a new version such as `2.0.1` or `2.1.0-rc.1`. Omit the leading `v`. Check the [upgrade guide](upgrade-v2.md) and record the desktop soak results before tagging a release.
+1. Set [version.txt](../version.txt) to a new version such as `2.0.02` or `2.1.0-rc.1`. Omit the leading `v`. Use the exact patch digits for Docker and GitHub. The updater treats `2.0.01` and `2.0.1` as equal, so the workflow blocks publishing both spellings. Check the [upgrade guide](upgrade-v2.md) and record the desktop soak results before tagging a release.
 2. Open a pull request to `main`. **PR Build Check** runs web and Go tests, PostgreSQL and S3 integration tests, the site build, Playwright, the Linux AMD64 image build and the v1 upgrade test. **Desktop backup builds** checks Windows, macOS and Linux. Both workflows can also run manually.
 3. Merge when checks pass. **Build and Push Docker Image** reruns both workflows on the merged commit. It loads the tested image, verifies its embedded version and publishes only if that commit is still the tip of `main`.
 4. Check the image tags on Docker Hub and the generated GitHub release notes. The server update checker reads the latest stable GitHub release. The three desktop builds remain downloadable Actions artifacts. The macOS bundle is unsigned and unnotarized.

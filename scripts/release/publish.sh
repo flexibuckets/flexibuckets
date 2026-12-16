@@ -21,6 +21,18 @@ publish_image() {
   docker push "$repo:$1"
 }
 
+# The updater compares numeric patches, so 2.0.01 and 2.0.1 are the same update.
+if [[ $version =~ ^(2\.[0-9]+\.)(0?)([1-9])(-.*)?$ ]]; then
+  prefix=${BASH_REMATCH[1]}
+  padding=${BASH_REMATCH[2]}
+  suffix=${BASH_REMATCH[3]}${BASH_REMATCH[4]}
+  if [[ -z $padding ]]; then alternate="${prefix}0$suffix"; else alternate="$prefix$suffix"; fi
+  if git show-ref --verify --quiet "refs/tags/v$alternate"; then
+    echo "v$alternate already represents this update. Choose a new patch number." >&2
+    exit 1
+  fi
+fi
+
 # Keep the six-character tag used by the v1 installer.
 publish_image "${GITHUB_SHA:0:6}"
 if git show-ref --verify --quiet "refs/tags/$tag"; then
@@ -33,7 +45,7 @@ else
   fi
   gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" \
     --generate-notes "${flags[@]}" \
-    --notes "Docker Hub image: \`$repo:$version\`. [Upgrade from v1]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$tag/docs/upgrade-v2.md)."
+    --notes "Docker Hub image: \`$repo:$version\`. For a pinned installation, back up PostgreSQL and the encryption key, set \`APP_VERSION=$version\` and redeploy. [Upgrade from v1]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$tag/docs/upgrade-v2.md)."
 fi
 if [[ $version != *-* ]]; then
   publish_image latest
