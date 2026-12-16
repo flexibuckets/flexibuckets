@@ -20,7 +20,7 @@ const NAV: NavItem[] = [
   { label: "Files", to: "/", icon: Folder, live: true },
   { label: "Shared", to: "/shared", icon: Share2, live: true },
   { label: "Upload links", to: "/upload-links", icon: Upload, live: true },
-  { label: "Teams", to: "/teams", icon: Users, live: false },
+  { label: "Teams", to: "/teams", icon: Users, live: true },
 ];
 
 function TrashLink({ onNavigate }: { onNavigate?: () => void }) {

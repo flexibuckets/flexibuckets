@@ -157,5 +157,13 @@ test("buckets, uploads, file actions, preview, trash, search and public links", 
   } finally {
     await guest.close();
   }
+  const mainNav = page.getByRole("navigation", { name: "Main" });
+  await mainNav.getByRole("link", { name: "Teams" }).click();
+  await page.getByLabel("Team name").fill("Engineering");
+  await page.getByRole("button", { name: "Create team" }).click();
+  await page.getByRole("link", { name: "Open team" }).click();
+  await expect(page.getByRole("heading", { name: "Engineering" })).toBeVisible();
+  await page.getByRole("button", { name: "Generate invite code" }).click();
+  await expect(page.getByRole("link", { name: "Invite link" })).toBeVisible();
   expect(problems).toEqual([]);
 });

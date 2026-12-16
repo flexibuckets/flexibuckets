@@ -27,6 +27,7 @@ import { TrashPage } from "@/features/trash/trash-page";
 import { PublicSharePage, PublicUploadPage } from "@/features/public/pages";
 import { SharedPage } from "@/features/shares/share";
 import { UploadLinksPage } from "@/features/manage/links";
+import { JoinTeamPage, TeamPage, TeamsPage } from "@/features/manage/teams";
 
 export type RouterContext = { queryClient: QueryClient };
 
@@ -138,6 +139,13 @@ const trashRoute = createRoute({
 const notFoundRoute = createRoute({ getParentRoute: () => appLayout, path: "$", component: NotFound });
 const sharedRoute = createRoute({ getParentRoute: () => appLayout, path: "/shared", component: SharedPage });
 const linksRoute = createRoute({ getParentRoute: () => appLayout, path: "/upload-links", component: UploadLinksPage });
+const teamsRoute = createRoute({ getParentRoute: () => appLayout, path: "/teams", component: TeamsPage });
+const teamRoute = createRoute({ getParentRoute: () => appLayout, path: "/teams/$teamId", component: function Team() {
+  return <TeamPage id={teamRoute.useParams().teamId} />;
+} });
+const joinRoute = createRoute({ getParentRoute: () => appLayout, path: "/join/$code", component: function Join() {
+  return <JoinTeamPage code={joinRoute.useParams().code} />;
+} });
 const setupRoute = createRoute({
   getParentRoute: () => publicLayout,
   path: "/setup",
@@ -209,7 +217,7 @@ const routeTree = rootRoute.addChildren([
   publicShareRoute,
   publicUploadRoute,
   publicLayout.addChildren([setupRoute, signinRoute, registerRoute, forgotRoute, resetRoute]),
-  appLayout.addChildren([homeRoute, bucketRoute, bucketSearchRoute, bucketTrashRoute, trashRoute, sharedRoute, linksRoute, notFoundRoute]),
+  appLayout.addChildren([homeRoute, bucketRoute, bucketSearchRoute, bucketTrashRoute, trashRoute, sharedRoute, linksRoute, teamsRoute, teamRoute, joinRoute, notFoundRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {
