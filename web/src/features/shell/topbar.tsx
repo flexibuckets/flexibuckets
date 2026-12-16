@@ -1,0 +1,53 @@
+import { useQuery } from "@tanstack/react-query";
+import { FolderPlus, Menu, Search, Upload } from "lucide-react";
+
+import { listBuckets } from "@/api/buckets";
+import { queryKeys } from "@/api/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ThemeToggle } from "./theme-toggle";
+import { UserMenu } from "./user-menu";
+
+export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
+  const buckets = useQuery({ queryKey: queryKeys.buckets, queryFn: listBuckets });
+  const noBuckets = buckets.isSuccess && buckets.data.length === 0;
+  // New folder and Upload arrive with slice 2, so they are shown but inert.
+  const inert = {
+    "aria-disabled": true,
+    title: noBuckets ? "Connect a bucket first" : undefined,
+    className: "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 max-[640px]:hidden",
+  } as const;
+  return (
+    <header className="flex items-center gap-3 px-4 pb-1.5 pt-[18px] min-[860px]:px-7">
+      <Button
+        variant="secondary"
+        size="icon"
+        aria-label="Open menu"
+        className="min-[860px]:hidden"
+        onClick={onOpenMenu}
+      >
+        <Menu className="h-[18px] w-[18px]" />
+      </Button>
+      <div className="relative min-w-0 flex-1">
+        <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-muted" />
+        <Input
+          type="search"
+          aria-label="Search"
+          placeholder="Find a file, folder or person"
+          className="pl-10"
+          readOnly
+        />
+      </div>
+      <Button variant="secondary" onClick={(e) => e.preventDefault()} {...inert}>
+        <FolderPlus className="h-[18px] w-[18px]" />
+        New folder
+      </Button>
+      <Button onClick={(e) => e.preventDefault()} {...inert}>
+        <Upload className="h-[18px] w-[18px]" />
+        Upload
+      </Button>
+      <ThemeToggle />
+      <UserMenu />
+    </header>
+  );
+}
