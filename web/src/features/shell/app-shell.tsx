@@ -3,6 +3,7 @@ import { Outlet } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { BucketDialogsProvider } from "@/features/buckets/bucket-dialogs";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 
@@ -20,6 +21,7 @@ export function AppShell() {
   }, []);
 
   return (
+    <BucketDialogsProvider>
     <div className="min-h-screen bg-bg text-fg min-[860px]:grid min-[860px]:grid-cols-[240px_minmax(0,1fr)]">
       <Sidebar className="sticky top-0 hidden h-screen min-[860px]:flex" />
       <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -52,5 +54,6 @@ export function AppShell() {
         </main>
       </div>
     </div>
+    </BucketDialogsProvider>
   );
 }

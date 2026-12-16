@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-router";
 
 import { getSetup, me } from "@/api/auth";
+import { listBuckets } from "@/api/buckets";
 import { ApiError, queryKeys } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/ui/logo";
@@ -19,6 +20,7 @@ import { RegisterScreen } from "@/features/auth/register";
 import { ResetScreen } from "@/features/auth/reset";
 import { SetupScreen } from "@/features/auth/setup";
 import { SigninScreen } from "@/features/auth/signin";
+import { BucketPage } from "@/features/buckets/bucket-page";
 import { Home, NotFound } from "@/features/home/home";
 
 export type RouterContext = { queryClient: QueryClient };
@@ -86,7 +88,16 @@ const appLayout = createRoute({
   component: AppShell,
 });
 
-const homeRoute = createRoute({ getParentRoute: () => appLayout, path: "/", component: Home });
+const homeRoute = createRoute({
+  getParentRoute: () => appLayout,
+  path: "/",
+  beforeLoad: async ({ context }) => {
+    const buckets = await context.queryClient.ensureQueryData({ queryKey: queryKeys.buckets, queryFn: listBuckets });
+    if (buckets.length > 0) throw redirect({ to: "/b/$bucketId", params: { bucketId: buckets[0].id } });
+  },
+  component: Home,
+});
+const bucketRoute = createRoute({ getParentRoute: () => appLayout, path: "/b/$bucketId", component: BucketPage });
 const notFoundRoute = createRoute({ getParentRoute: () => appLayout, path: "$", component: NotFound });
 
 const setupRoute = createRoute({
@@ -143,7 +154,7 @@ const resetRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   publicLayout.addChildren([setupRoute, signinRoute, registerRoute, forgotRoute, resetRoute]),
-  appLayout.addChildren([homeRoute, notFoundRoute]),
+  appLayout.addChildren([homeRoute, bucketRoute, notFoundRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

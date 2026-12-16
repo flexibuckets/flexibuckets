@@ -1,9 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { Box } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { useBucketDialogs } from "@/features/buckets/bucket-dialogs";
 
+/** Only reached with no buckets: the route sends everyone else to their first bucket. */
 export function Home() {
+  const { openConnect } = useBucketDialogs();
   return (
     <>
       <h1 className="my-2.5 font-serif text-[30px] font-medium">Your files</h1>
@@ -15,6 +19,9 @@ export function Home() {
         <p className="max-w-md text-sm text-muted">
           Add an S3-compatible bucket (R2, B2, MinIO, AWS…) and your files show up here.
         </p>
+        <Button className="mt-3" onClick={openConnect}>
+          Connect a bucket
+        </Button>
       </Card>
     </>
   );

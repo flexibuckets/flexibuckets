@@ -7,7 +7,7 @@ import { createAppRouter, handleUnauthorized } from "./routes";
 type Mock = {
   user?: { id: string; email: string; name?: string; isAdmin: boolean } | null;
   needsSetup?: boolean;
-  buckets?: { id: string; name: string }[];
+  buckets?: { id: string; name: string; access: { role: string; permission: string } }[];
   stats?: unknown;
   statsFails?: boolean;
   networkDown?: boolean;
@@ -101,12 +101,19 @@ describe("route guards", () => {
   });
 
   it("signed-in user on / sees the shell with bucket names and the storage text", async () => {
-    mockApi({ user: alice, buckets: [{ id: "1", name: "photos-r2" }, { id: "2", name: "backups-b2" }] });
+    const owner = { role: "owner", permission: "FULL_ACCESS" };
+    mockApi({
+      user: alice,
+      buckets: [
+        { id: "1", name: "photos-r2", access: owner },
+        { id: "2", name: "backups-b2", access: owner },
+      ],
+    });
     setup("/");
-    expect(await screen.findByText("photos-r2")).toBeInTheDocument();
-    expect(screen.getByText("backups-b2")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "photos-r2" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "backups-b2" })).toBeInTheDocument();
     expect(await screen.findByText(/38.2 GB · 12,408 files/)).toBeInTheDocument();
-    expect(screen.getByText("Connect your first bucket")).toBeInTheDocument();
+    expect(screen.getByText("in photos-r2")).toBeInTheDocument();
   });
 
   it("shows a muted empty state when there are no buckets", async () => {
@@ -126,14 +133,14 @@ describe("route guards", () => {
 
   it("signed-out deep link keeps path and search in next", async () => {
     mockApi();
-    const { router } = setup("/b/whatever?folder=1");
+    const { router } = setup("/nope/whatever?folder=1");
     await waitFor(() => expect(router.state.location.pathname).toBe("/signin"));
-    expect(router.state.location.href).toBe("/signin?next=%2Fb%2Fwhatever%3Ffolder%3D1");
+    expect(router.state.location.href).toBe("/signin?next=%2Fnope%2Fwhatever%3Ffolder%3D1");
   });
 
   it("signed-in unknown route shows Page not found inside the shell", async () => {
     mockApi({ user: alice });
-    setup("/b/whatever?folder=1");
+    setup("/nope/whatever?folder=1");
     expect(await screen.findByText("Page not found")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to Files" })).toHaveAttribute("href", "/");
     expect(screen.getByPlaceholderText("Find a file, folder or person")).toBeInTheDocument();
@@ -222,11 +229,11 @@ describe("mobile menu", () => {
 describe("handleUnauthorized", () => {
   it("clears the cache and goes to /signin with the current path and search", async () => {
     mockApi({ user: alice });
-    const { router, queryClient } = setup("/b/whatever?folder=1");
+    const { router, queryClient } = setup("/nope/whatever?folder=1");
     await screen.findByText("Page not found");
     mockApi(); // the session is gone now
     handleUnauthorized(queryClient, router);
-    await waitFor(() => expect(router.state.location.href).toBe("/signin?next=%2Fb%2Fwhatever%3Ffolder%3D1"));
+    await waitFor(() => expect(router.state.location.href).toBe("/signin?next=%2Fnope%2Fwhatever%3Ffolder%3D1"));
     expect(queryClient.getQueryData(["buckets"])).toBeUndefined();
   });
 
