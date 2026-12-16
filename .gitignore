@@ -48,3 +48,7 @@ yarn.lock
 # web UI
 web/node_modules/
 server/web/ui/dist/
+
+# playwright
+/web/test-results/
+/web/playwright-report/
