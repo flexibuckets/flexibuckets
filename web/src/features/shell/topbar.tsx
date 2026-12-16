@@ -1,18 +1,27 @@
 import { useQuery } from "@tanstack/react-query";
-import type { Ref } from "react";
+import { useSearch } from "@tanstack/react-router";
+import { useState, type Ref } from "react";
 import { FolderPlus, Menu, Search, Upload } from "lucide-react";
 
-import { listBuckets } from "@/api/buckets";
+import { canWrite, listBuckets } from "@/api/buckets";
 import { queryKeys } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useCurrentBucketId } from "@/features/buckets/use-current-bucket";
+import { NewFolderDialog } from "@/features/files/new-folder-dialog";
 import { ThemeToggle } from "./theme-toggle";
 import { UserMenu } from "./user-menu";
 
 export function Topbar({ onOpenMenu, menuRef }: { onOpenMenu: () => void; menuRef?: Ref<HTMLButtonElement> }) {
   const buckets = useQuery({ queryKey: queryKeys.buckets, queryFn: listBuckets });
   const noBuckets = buckets.isSuccess && buckets.data.length === 0;
-  // New folder and Upload arrive with slice 2, so they are shown but inert.
+  const bucketId = useCurrentBucketId();
+  const folderId = useSearch({ strict: false }).folder ?? null;
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
+  const current = buckets.data?.find((b) => b.id === bucketId);
+  // Read-only buckets get no New folder button at all. Outside a bucket it stays inert.
+  const showNewFolder = !current || canWrite(current.access.permission);
+  // Upload arrives later in slice 2, so it is shown but inert.
   const inert = {
     "aria-disabled": true,
     title: noBuckets ? "Connect a bucket first" : undefined,
@@ -40,10 +49,22 @@ export function Topbar({ onOpenMenu, menuRef }: { onOpenMenu: () => void; menuRe
           readOnly
         />
       </div>
-      <Button variant="secondary" onClick={(e) => e.preventDefault()} {...inert}>
-        <FolderPlus className="h-[18px] w-[18px]" />
-        New folder
-      </Button>
+      {showNewFolder ? (
+        current ? (
+          <Button variant="secondary" className="max-[640px]:hidden" onClick={() => setNewFolderOpen(true)}>
+            <FolderPlus className="h-[18px] w-[18px]" />
+            New folder
+          </Button>
+        ) : (
+          <Button variant="secondary" onClick={(e) => e.preventDefault()} {...inert}>
+            <FolderPlus className="h-[18px] w-[18px]" />
+            New folder
+          </Button>
+        )
+      ) : null}
+      {current ? (
+        <NewFolderDialog bucketId={current.id} parentId={folderId} open={newFolderOpen} onOpenChange={setNewFolderOpen} />
+      ) : null}
       <Button onClick={(e) => e.preventDefault()} {...inert}>
         <Upload className="h-[18px] w-[18px]" />
         Upload

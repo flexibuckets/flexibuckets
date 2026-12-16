@@ -20,7 +20,7 @@ import { RegisterScreen } from "@/features/auth/register";
 import { ResetScreen } from "@/features/auth/reset";
 import { SetupScreen } from "@/features/auth/setup";
 import { SigninScreen } from "@/features/auth/signin";
-import { BucketPage } from "@/features/buckets/bucket-page";
+import { FileBrowser, validateBrowserSearch } from "@/features/files/browser";
 import { Home, NotFound } from "@/features/home/home";
 
 export type RouterContext = { queryClient: QueryClient };
@@ -97,7 +97,12 @@ const homeRoute = createRoute({
   },
   component: Home,
 });
-const bucketRoute = createRoute({ getParentRoute: () => appLayout, path: "/b/$bucketId", component: BucketPage });
+const bucketRoute = createRoute({
+  getParentRoute: () => appLayout,
+  path: "/b/$bucketId",
+  validateSearch: validateBrowserSearch,
+  component: FileBrowser,
+});
 const notFoundRoute = createRoute({ getParentRoute: () => appLayout, path: "$", component: NotFound });
 
 const setupRoute = createRoute({
@@ -170,4 +175,10 @@ export function handleUnauthorized(queryClient: QueryClient, router: AppRouter):
   if (loc.pathname === "/signin") return;
   queryClient.clear();
   void router.navigate({ to: "/signin", search: { next: loc.pathname + loc.searchStr } });
+}
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: AppRouter;
+  }
 }
