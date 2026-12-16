@@ -1,0 +1,13 @@
+{
+  "name": "flexibuckets-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.37.0",
+    "astro": "^5.0.0"
+  }
+}

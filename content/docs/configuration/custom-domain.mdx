@@ -9,18 +9,18 @@ FlexiBuckets needs to know the address people use to reach it. That address goes
 
 You set it in one of two places:
 
-- **In the app:** **Settings → Domain** (admins only). This setting wins, and it takes effect right away without a restart.
+- **In the app:** **Settings → Instance → Domain** (admins only). This setting takes effect right away without a restart.
 - **In the environment:** `PUBLIC_URL=https://files.example.com`. It is used whenever no domain is set in the app.
 
 Who routes traffic to the server and gets the HTTPS certificate depends on how you installed it. Pick your setup below.
 
 ## 1. Install script (bundled Traefik)
 
-The install script runs Traefik next to FlexiBuckets. In this setup, saving a domain in **Settings → Domain** also writes Traefik's route. Traefik picks the route up within seconds and gets a Let's Encrypt certificate, with no restart.
+The install script runs Traefik next to FlexiBuckets. In this setup, saving a domain in **Settings → Instance** also writes Traefik's route. Traefik picks the route up within seconds and gets a Let's Encrypt certificate, with no restart.
 
 1. Point an **A record** for your domain (for example `files.example.com`) at your server's public IP.
 2. Make sure ports **80 and 443** are open. Let's Encrypt checks port 80.
-3. In **Settings → Domain**, enter the domain and press **Check**. Once the check says *The domain reaches this server*, save.
+3. In **Settings → Instance**, save the domain and use **Check saved domain** to verify it.
 
 This works because the install script sets these variables:
 
@@ -38,12 +38,12 @@ FlexiBuckets only writes the route in server mode (`DEPLOYMENT_MODE=server`). If
 Coolify and Dokploy run their own Traefik and handle domains and certificates for you. Let them do it:
 
 1. In Coolify or Dokploy, add your domain to the FlexiBuckets service, pointing at container port **3000**, and enable HTTPS. Their docs cover the DNS record they need.
-2. In FlexiBuckets, set the **same domain** in **Settings → Domain**, or set `PUBLIC_URL`, so links use it.
+2. In FlexiBuckets, set the same domain in **Settings → Instance**, or set `PUBLIC_URL`, so links use it.
 3. Don't set `TRAEFIK_DYNAMIC_DIR`. FlexiBuckets then only stores the domain and never touches the platform's proxy.
 
 ## 3. Your own server or homelab
 
-Run FlexiBuckets with `DEPLOYMENT_MODE=local`, which leaves out the bundled Traefik, and put any reverse proxy in front. Then set the domain in **Settings → Domain**.
+Run FlexiBuckets with `DEPLOYMENT_MODE=local`, which leaves out the bundled Traefik, and put any reverse proxy in front. Then set the domain in **Settings → Instance**.
 
 Whatever proxy you use, it must:
 
@@ -56,7 +56,7 @@ File uploads and downloads go straight between the browser and your S3 bucket, s
 
 ### Caddy (simplest, automatic HTTPS)
 
-```caddy
+```text
 files.example.com {
     reverse_proxy localhost:3000
 }

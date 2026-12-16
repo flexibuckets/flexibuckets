@@ -1,96 +1,14 @@
 ---
 title: Manual Installation
-description: Install FlexiBuckets manually without Docker.
+description: Configure a FlexiBuckets instance with Docker Compose or the Go binary.
 ---
 
-For environments where Docker is not available or desired, you can run FlexiBuckets directly with Bun.
-
-## Prerequisites
-
-- [Bun](https://bun.sh) >= 1.0
-- [PostgreSQL](https://www.postgresql.org/) >= 14
-- Node.js >= 18 (for compatibility)
-
-## Steps
-
-### 1. Clone and Install
+For a local instance, copy `.env.local.example` to `.env` and replace the example database password and encryption key. Start the bundled database with:
 
 ```bash
-git clone https://github.com/flexibuckets/flexibuckets.git
-cd flexibuckets
-bun install
+docker compose -f docker-compose.local.yml --profile fullstack up -d --wait
 ```
 
-### 2. Configure Environment
+To use an external PostgreSQL server, set `DATABASE_URL` and omit the profile. For a binary installation, build the app following [Building from Source](/docs/installation/from-source/) and supply the same environment variables to the process.
 
-```bash
-cp .env.example .env
-```
-
-Edit `.env`:
-
-```bash
-DATABASE_URL=postgresql://postgres:your_password@localhost:5432/flexibuckets
-AUTH_SECRET=your-random-secret-key
-NEXT_PUBLIC_APP_URL=http://localhost:3000
-```
-
-### 3. Set Up Database
-
-Create the database:
-
-```bash
-createdb flexibuckets
-```
-
-Run migrations:
-
-```bash
-bunx prisma migrate deploy
-```
-
-### 4. Build and Run
-
-```bash
-bun run build
-bun run start
-```
-
-FlexiBuckets will be available at `http://localhost:3000`.
-
-## Running as a Systemd Service
-
-Create `/etc/systemd/system/flexibuckets.service`:
-
-```ini
-[Unit]
-Description=FlexiBuckets
-After=network.target postgresql.service
-
-[Service]
-Type=simple
-User=flexibuckets
-WorkingDirectory=/opt/flexibuckets
-ExecStart=/usr/bin/bun run start
-Restart=on-failure
-EnvironmentFile=/opt/flexibuckets/.env
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Then:
-
-```bash
-sudo systemctl enable flexibuckets
-sudo systemctl start flexibuckets
-```
-
-## Using PM2
-
-```bash
-bun add -g pm2
-pm2 start "bun run start" --name flexibuckets
-pm2 save
-pm2 startup
-```
+Place a TLS reverse proxy in front of the app for public deployments. Set `PUBLIC_URL` to its external origin. Back up the encryption key and database.
