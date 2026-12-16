@@ -166,6 +166,16 @@ func (a *API) Abort(ctx context.Context, id string) error {
 	return a.call(ctx, "DELETE", "/uploads/"+url.PathEscape(id), nil, nil)
 }
 
+// ReportProgress sends the device's backup progress. The server sets the
+// time it was received, so updatedAt is left out.
+func (a *API) ReportProgress(ctx context.Context, p Progress) error {
+	body := struct {
+		Progress
+		UpdatedAt *struct{} `json:"updatedAt,omitempty"`
+	}{Progress: p}
+	return a.call(ctx, "PUT", "/progress", body, nil)
+}
+
 type limitedReader struct {
 	ctx   context.Context
 	r     io.Reader

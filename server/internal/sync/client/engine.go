@@ -36,13 +36,20 @@ type Engine struct {
 	report   func(Event)
 	wake     chan struct{}
 	Interval time.Duration
+	// OnProgress, if set before Run, receives progress at most once per
+	// second while uploading and on every state change. It is called from
+	// the engine's goroutine or an HTTP transport goroutine, never
+	// concurrently, and must not block.
+	OnProgress func(Progress)
+	now        func() time.Time
+	prog       progressTracker
 }
 
 func NewEngine(s *State, r Remote, report func(Event)) *Engine {
 	if report == nil {
 		report = func(Event) {}
 	}
-	return &Engine{state: s, remote: r, report: report, wake: make(chan struct{}, 1), Interval: 2 * time.Minute}
+	return &Engine{state: s, remote: r, report: report, wake: make(chan struct{}, 1), Interval: 2 * time.Minute, now: time.Now}
 }
 func (e *Engine) Wake() {
 	select {
@@ -77,6 +84,7 @@ func (e *Engine) Run(ctx context.Context) {
 		maps, err := e.state.Mappings(ctx)
 		if err != nil {
 			e.report(Event{Message: err.Error(), Error: true})
+			e.runFailed()
 			return
 		}
 		if w != nil {
@@ -152,43 +160,87 @@ func samePath(a, b string) bool {
 	a, b = filepath.Clean(a), filepath.Clean(b)
 	return strings.EqualFold(a, b) && (a == b || os.PathSeparator == '\\')
 }
-func (e *Engine) Scan(ctx context.Context, maps []Mapping) {
-	for _, m := range maps {
-		err := filepath.WalkDir(m.LocalPath, func(p string, d fs.DirEntry, walkErr error) error {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			if walkErr != nil {
-				e.report(Event{Path: p, Message: walkErr.Error(), Error: true})
-				return nil
-			}
-			if d.IsDir() {
-				if samePath(p, e.state.dir) {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			// Never follow symlinks, sockets, devices, or named pipes.
-			if !d.Type().IsRegular() {
-				return nil
-			}
-			rel, err := filepath.Rel(m.LocalPath, p)
-			if err != nil {
-				return nil
-			}
-			rel = filepath.ToSlash(rel)
-			if !ValidPrefix(rel) {
-				e.report(Event{Path: p, Message: "Unsupported file name", Error: true})
-				return nil
-			}
-			if err = e.syncFile(ctx, m, rel, p); err != nil && ctx.Err() == nil {
-				e.report(Event{Path: p, Message: err.Error(), Error: true})
+
+// walkFiles calls fn for every regular file under m with a valid relative
+// path. It skips the state directory and never follows symlinks, sockets,
+// devices, or named pipes. Problems go to report when it is not nil.
+func (e *Engine) walkFiles(ctx context.Context, m Mapping, report func(Event), fn func(p, rel string, d fs.DirEntry)) {
+	if report == nil {
+		report = func(Event) {}
+	}
+	err := filepath.WalkDir(m.LocalPath, func(p string, d fs.DirEntry, walkErr error) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if walkErr != nil {
+			report(Event{Path: p, Message: walkErr.Error(), Error: true})
+			return nil
+		}
+		if d.IsDir() {
+			if e.state != nil && samePath(p, e.state.dir) {
+				return filepath.SkipDir
 			}
 			return nil
-		})
-		if err != nil && ctx.Err() == nil {
-			e.report(Event{Path: m.LocalPath, Message: err.Error(), Error: true})
 		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		rel, err := filepath.Rel(m.LocalPath, p)
+		if err != nil {
+			return nil
+		}
+		rel = filepath.ToSlash(rel)
+		if !ValidPrefix(rel) {
+			report(Event{Path: p, Message: "Unsupported file name", Error: true})
+			return nil
+		}
+		fn(p, rel, d)
+		return nil
+	})
+	if err != nil && ctx.Err() == nil {
+		report(Event{Path: m.LocalPath, Message: err.Error(), Error: true})
+	}
+}
+
+// plan counts the files a scan will upload, using the same skip rule as
+// syncFile.
+func (e *Engine) plan(ctx context.Context, maps []Mapping) (map[string]int64, int, int64) {
+	planned := map[string]int64{}
+	var bytes int64
+	for _, m := range maps {
+		e.walkFiles(ctx, m, nil, func(_, rel string, d fs.DirEntry) {
+			info, err := d.Info()
+			if err != nil || !info.Mode().IsRegular() {
+				return
+			}
+			rec, exists, err := e.state.Get(ctx, m.ID, rel)
+			if err == nil && exists && rec.UploadID == "" && rec.Size == info.Size() && rec.Mtime == info.ModTime().UnixNano() {
+				return
+			}
+			planned[fileKey(m.ID, rel)] = info.Size()
+			bytes += info.Size()
+		})
+	}
+	return planned, len(planned), bytes
+}
+
+// Scan is one backup run: it counts the files that need uploading, then
+// uploads them, reporting progress throughout.
+func (e *Engine) Scan(ctx context.Context, maps []Mapping) {
+	e.runStart()
+	defer e.runEnd()
+	e.runPlanned(e.plan(ctx, maps))
+	for _, m := range maps {
+		e.walkFiles(ctx, m, e.report, func(p, rel string, _ fs.DirEntry) {
+			if err := e.syncFile(ctx, m, rel, p); err != nil {
+				e.fileFailed(m, rel)
+				if ctx.Err() == nil {
+					e.report(Event{Path: p, Message: err.Error(), Error: true})
+				}
+				return
+			}
+			e.fileFinished(m, rel)
+		})
 	}
 }
 
@@ -279,6 +331,7 @@ func (e *Engine) syncFile(ctx context.Context, m Mapping, rel, filename string) 
 		}
 	}
 	e.report(Event{Path: filename, Message: "Uploading"})
+	e.fileStart(m, rel, before.Size())
 	if err = e.transfer(ctx, f, before.Size(), u); err != nil {
 		return err
 	}
@@ -309,7 +362,7 @@ func (e *Engine) transfer(ctx context.Context, f io.ReaderAt, size int64, u Uplo
 		if signed.URL == "" {
 			return fmt.Errorf("Server did not return a PUT URL")
 		}
-		return e.remote.Put(ctx, signed.URL, io.NewSectionReader(f, 0, size), size)
+		return e.put(ctx, signed.URL, io.NewSectionReader(f, 0, size), size)
 	}
 	if u.Mode != "multipart" || u.PartSize <= 0 || u.PartCount <= 0 || u.PartCount > 10000 {
 		return fmt.Errorf("Invalid multipart upload")
@@ -325,6 +378,7 @@ func (e *Engine) transfer(ctx context.Context, f io.ReaderAt, size int64, u Uplo
 			return fmt.Errorf("Invalid part size")
 		}
 		if have[n] == length {
+			e.partDone(length)
 			continue
 		}
 		signed, err := e.remote.Sign(ctx, u.ID, []int{n})
@@ -334,9 +388,18 @@ func (e *Engine) transfer(ctx context.Context, f io.ReaderAt, size int64, u Uplo
 		if len(signed.Parts) != 1 || signed.Parts[0].Number != n || signed.Parts[0].URL == "" {
 			return fmt.Errorf("Server did not return a part URL")
 		}
-		if err = e.remote.Put(ctx, signed.Parts[0].URL, io.NewSectionReader(f, offset, length), length); err != nil {
+		if err = e.put(ctx, signed.Parts[0].URL, io.NewSectionReader(f, offset, length), length); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// put sends one part through a counting reader, so progress follows the bytes
+// actually read by the transport.
+func (e *Engine) put(ctx context.Context, url string, r io.Reader, size int64) error {
+	gen := e.attemptStart()
+	err := e.remote.Put(ctx, url, &countingReader{e: e, gen: gen, r: r}, size)
+	e.attemptEnd(gen, size, err)
+	return err
 }

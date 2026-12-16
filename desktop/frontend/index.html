@@ -48,6 +48,18 @@
           <button type="submit" class="secondary">Save preferences</button>
         </form>
       </section>
+      <section id="progress-panel" hidden>
+        <h2>Progress</h2>
+        <p id="progress-summary" aria-live="polite"></p>
+        <div id="progress-run">
+          <progress id="progress-overall" max="1" value="0" aria-label="Overall progress"></progress>
+          <p id="progress-detail" class="hint"></p>
+          <div id="progress-file-row">
+            <p id="progress-file" class="hint file-name"></p>
+            <progress id="progress-file-bar" class="thin" max="1" value="0" aria-label="Current file progress"></progress>
+          </div>
+        </div>
+      </section>
       <section><h2>Recent activity</h2><ol id="events" aria-live="polite"></ol></section>
     </div>
   </main>

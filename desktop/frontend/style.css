@@ -36,4 +36,11 @@ button:disabled { opacity:.6; cursor:wait }
 .hint { font-size:13px; margin:0 }
 ul,ol { padding-left:22px } li { overflow-wrap:anywhere; margin:5px 0 }
 li button { margin-left:8px; padding:4px 8px }
+progress { display:block; width:100%; height:10px; margin:10px 0 6px; border:0; border-radius:6px; overflow:hidden; background:var(--line); color:var(--accent); appearance:none; -webkit-appearance:none }
+progress::-webkit-progress-bar { background:var(--line); border-radius:6px }
+progress::-webkit-progress-value { background:var(--accent); border-radius:6px }
+progress::-moz-progress-bar { background:var(--accent); border-radius:6px }
+progress.thin { height:4px; margin:4px 0 0 }
+.file-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#progress-file-row { margin-top:10px }
 [hidden] { display:none !important }

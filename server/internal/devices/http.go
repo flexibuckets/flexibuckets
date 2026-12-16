@@ -36,10 +36,11 @@ type Handler struct {
 	log        *slog.Logger
 	trustProxy bool
 	limiter    *ratelimit.Limiter
+	progress   *progressStore
 }
 
 func NewHandler(db *pgxpool.Pool, b *buckets.Service, f *files.Service, a audit.Logger, l *slog.Logger, trust bool) *Handler {
-	return &Handler{db: db, buckets: b, files: f, audit: a, log: l, trustProxy: trust, limiter: ratelimit.New(20, 10*time.Minute, nil)}
+	return &Handler{db: db, buckets: b, files: f, audit: a, log: l, trustProxy: trust, limiter: ratelimit.New(20, 10*time.Minute, nil), progress: newProgressStore(nil)}
 }
 
 func (h *Handler) Routes(m *http.ServeMux, session func(http.Handler) http.Handler) {
@@ -56,6 +57,7 @@ func (h *Handler) Routes(m *http.ServeMux, session func(http.Handler) http.Handl
 	m.HandleFunc("POST /api/v2/device/uploads/{id}/sign", h.device(h.sign))
 	m.HandleFunc("POST /api/v2/device/uploads/{id}/complete", h.device(h.complete))
 	m.HandleFunc("DELETE /api/v2/device/uploads/{id}", h.device(h.abort))
+	m.HandleFunc("PUT /api/v2/device/progress", h.device(h.reportProgress))
 }
 
 func randomToken(prefix string, n int) string {
@@ -150,6 +152,7 @@ type Device struct {
 	LastSeen  *time.Time `json:"lastSeen"`
 	RevokedAt *time.Time `json:"revokedAt"`
 	Scope     []Scope    `json:"scope"`
+	Progress  *Progress  `json:"progress"`
 }
 
 // A nil scope permits the user's writable buckets. An empty scope denies all.
@@ -180,6 +183,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
+	attachProgress(h.progress, out, p.User.ID)
 	httpx.JSON(w, http.StatusOK, map[string]any{"devices": out})
 }
 func (h *Handler) setScope(w http.ResponseWriter, r *http.Request) {
@@ -256,6 +260,7 @@ func (h *Handler) revoke(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
+	h.progress.delete(r.PathValue("id"))
 	h.auditAction(r, p.User.ID, "DEVICE_REVOKED", r.PathValue("id"), name)
 	w.WriteHeader(http.StatusNoContent)
 }

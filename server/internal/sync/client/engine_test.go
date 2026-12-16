@@ -21,7 +21,9 @@ type fakeRemote struct {
 	objects              map[string][]byte
 	starts, puts, failAt int
 	skipData             bool
+	readBeforeFail       bool
 	lengths              []int64
+	beforePut            func()
 }
 type fakeUpload struct {
 	u    Upload
@@ -70,11 +72,17 @@ func (r *fakeRemote) Sign(_ context.Context, id string, parts []int) (Upload, er
 	return u, nil
 }
 func (r *fakeRemote) Put(_ context.Context, target string, src io.Reader, size int64) error {
+	if r.beforePut != nil {
+		r.beforePut()
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.puts++
 	r.lengths = append(r.lengths, size)
 	if r.puts == r.failAt {
+		if r.readBeforeFail {
+			_, _ = io.CopyN(io.Discard, src, size/2)
+		}
 		return errors.New("connection interrupted")
 	}
 	if r.skipData {
