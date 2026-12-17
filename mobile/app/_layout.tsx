@@ -1,15 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Redirect, Stack, useSegments } from "expo-router";
+import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useColorScheme } from "react-native";
 import { useEffect, useState } from "react";
 import { SessionProvider, useSession } from "../src/features/session-context";
 
-const PUBLIC_ROUTES = ["connect", "scan", "pair"];
-
 function Gate() {
-  const { session, client, ready, guard } = useSession();
-  const first = useSegments()[0] as string | undefined;
+  const { session, client, guard } = useSession();
 
   // Verify the stored token on start; a revoked token signs the device out.
   useEffect(() => {
@@ -19,11 +16,21 @@ function Gate() {
     });
   }, [client, guard]);
 
-  if (!ready) return null;
-  const isPublic = first !== undefined && PUBLIC_ROUTES.includes(first);
-  if (!session && !isPublic) return <Redirect href="/connect" />;
-  if (session && (first === undefined || isPublic)) return <Redirect href="/buckets" />;
-  return <Stack screenOptions={{ headerShown: false }} />;
+  // The Stack is always mounted; routes are gated with Stack.Protected so that
+  // cold-start deep links (flexibuckets://pair) are not lost to an early redirect.
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="index" />
+      <Stack.Protected guard={!session}>
+        <Stack.Screen name="connect" />
+        <Stack.Screen name="scan" />
+        <Stack.Screen name="pair" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!session}>
+        <Stack.Screen name="buckets" />
+      </Stack.Protected>
+    </Stack>
+  );
 }
 
 export default function RootLayout() {
