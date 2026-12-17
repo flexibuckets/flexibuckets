@@ -5,7 +5,7 @@ description: Install a fresh FlexiBuckets instance.
 
 For a local installation, install Docker and Compose, clone the repository and run `bash self-host-install.sh`. On Windows, run `powershell -ExecutionPolicy Bypass -File self-host-install.ps1`.
 
-For a public Linux server, configure DNS and run `install.sh` as root. See [Docker Installation](/docs/installation/docker/) for the server setup.
+For a public Linux server, [check DNS and open TCP ports 80 and 443](/docs/installation/docker/) before running the installer. Use the HTTPS domain in your browser. Port 3000 stays inside Docker.
 
 Open the address printed by the installer and create the first admin account. Connect a bucket with its endpoint, bucket name and S3 credentials. The app verifies the connection and configures CORS where the provider supports it.
 

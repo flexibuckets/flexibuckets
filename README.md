@@ -1,4 +1,9 @@
-# FlexiBuckets
+<a href="https://flexibuckets.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="logo.png">
+    <img src="web/src/assets/logo.png" alt="FlexiBuckets" width="280">
+  </picture>
+</a>
 
 FlexiBuckets is a self-hosted workspace for browsing, organizing and sharing files in S3-compatible buckets. File transfers go directly between clients and S3 through presigned URLs. PostgreSQL stores metadata and encrypted connection credentials.
 
@@ -42,21 +47,29 @@ The full guide is in [content/docs/installation/dokploy.mdx](content/docs/instal
 
 ### Any Linux server (Docker, with automatic HTTPS)
 
-On a fresh Debian or Ubuntu server, run the installer as root:
+Before installing on a fresh Debian or Ubuntu server, point your domain's A record at the server's **public IPv4 address**. Check that `dig +short A files.example.com` returns that address, substituting your domain.
+
+For a public EC2 instance, check the attached security group's inbound rules and the server firewall.
+
+| Type | TCP port | Source | Purpose |
+| --- | --- | --- | --- |
+| HTTP | 80 | `0.0.0.0/0` | Let's Encrypt validation and redirects to HTTPS |
+| HTTPS | 443 | `0.0.0.0/0` | Browser and API access |
+| SSH (if used) | 22 | Your admin IP or trusted network | Server administration |
+
+Keep port 80 open for renewals. Traefik reaches the app on port 3000 inside Docker. Leave ports 3000 and 5432 (PostgreSQL) closed to the internet.
+
+Download the script in your home directory, then run it with `sudo`. Downloading to `/` as a regular user can cause `curl: (23)` because the directory isn't writable.
 
 ```bash
+cd ~
 curl -fsSL https://raw.githubusercontent.com/flexibuckets/flexibuckets/main/install.sh -o install.sh
 sudo bash install.sh
 ```
 
-The installer:
-1. asks for your domain and an email address for Let's Encrypt;
-2. installs Docker if it's missing;
-3. clones FlexiBuckets into `/opt/flexibuckets`;
-4. writes `.env` there with generated secrets;
-5. starts PostgreSQL, FlexiBuckets and Traefik (which handles HTTPS) using `docker-compose.yml`.
+Enter the hostname alone (`files.example.com`) and a valid email for Let's Encrypt. The installer installs Docker if needed, clones FlexiBuckets into `/opt/flexibuckets`, generates secrets and starts PostgreSQL, FlexiBuckets and Traefik. Back up `.env` and `encryption_key.txt` from that directory securely.
 
-Copy `/opt/flexibuckets/.env` somewhere safe.
+Open `https://files.example.com` without `:3000`. The containers can start before the certificate is ready. If you see `NET::ERR_CERT_AUTHORITY_INVALID`, follow the [HTTPS troubleshooting steps](content/docs/configuration/ssl-tls.mdx) before signing in.
 
 To do the same by hand:
 1. Create `.env` with `DOMAIN`, `ACME_EMAIL`, `POSTGRES_PASSWORD`, `ENCRYPTION_KEY` and `DATABASE_URL=postgresql://postgres:<password>@db:5432/flexibuckets`.

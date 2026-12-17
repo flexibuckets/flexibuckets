@@ -1,4 +1,5 @@
 ---
+import logo from "../../../web/src/assets/logo.png";
 const title = "FlexiBuckets";
 ---
 <!doctype html>
@@ -7,10 +8,14 @@ const title = "FlexiBuckets";
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="A self-hosted workspace for your S3-compatible storage." />
+    <link rel="icon" type="image/png" href="/favicon.png" />
     <title>{title}</title>
   </head>
   <body>
-    <header><a href="/">FlexiBuckets</a><nav><a href="/docs/getting-started/introduction/">Documentation</a></nav></header>
+    <header>
+      <a href="/"><img src={logo.src} alt={title} width={logo.width} height={logo.height} /></a>
+      <nav><a href="/docs/getting-started/introduction/">Documentation</a></nav>
+    </header>
     <main>
       <p class="eyebrow">Self-hosted storage</p>
       <h1>Your buckets, in one workspace.</h1>
@@ -26,7 +31,10 @@ const title = "FlexiBuckets";
   header, nav, .actions { display: flex; align-items: center; gap: 1.5rem; }
   header { justify-content: space-between; flex-wrap: wrap; }
   a { color: inherit; text-underline-offset: .2em; }
-  header > a { font-weight: 750; text-decoration: none; }
+  header img { display: block; height: 2.75rem; width: auto; }
+  @media (prefers-color-scheme: dark) {
+    header img { filter: brightness(2); }
+  }
   main { max-width: 48rem; margin: clamp(5rem, 18vh, 13rem) auto; }
   h1 { font-family: Georgia, serif; font-size: clamp(3rem, 8vw, 6rem); line-height: 1.02; margin: .5rem 0 1.5rem; }
   p { font-size: 1.2rem; line-height: 1.6; }
