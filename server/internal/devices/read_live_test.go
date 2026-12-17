@@ -224,6 +224,7 @@ func TestDeviceBrowseLive(t *testing.T) {
 	ctx := context.Background()
 	const base = "/api/v2/device/browse"
 	const copy403 = "Reading is turned off for this device"
+	const notFound = `{"error":"File or folder not found"}` + "\n"
 
 	// The owner's device, paired but without a read grant yet.
 	var pairing struct{ Code string }
@@ -326,7 +327,7 @@ func TestDeviceBrowseLive(t *testing.T) {
 	t.Run("old device without grant", func(t *testing.T) {
 		for _, c := range [][2]string{{"GET", base + "/buckets"}, {"GET", base + "/buckets/" + owner.BucketID}, {"POST", base + "/files/" + a.ID + "/download"}} {
 			got := string(request(c[0], c[1], nil, tok, "", 403))
-			if !strings.Contains(got, copy403) {
+			if got != `{"error":"`+copy403+`"}`+"\n" {
 				t.Fatalf("%s %s: %s", c[0], c[1], got)
 			}
 		}
@@ -408,20 +409,26 @@ func TestDeviceBrowseLive(t *testing.T) {
 		list(teamBucket, "?folder="+docs.Folder.ID, 404)
 	})
 	t.Run("other user's file", func(t *testing.T) {
-		request("POST", base+"/files/"+secretID+"/download", nil, tok, "", 404)
-		list(privateBucket, "", 404)
+		if got := string(request("POST", base+"/files/"+secretID+"/download", nil, tok, "", 404)); got != notFound {
+			t.Fatal(got)
+		}
+		if got := string(request("GET", base+"/buckets/"+privateBucket, nil, tok, "", 404)); got != notFound {
+			t.Fatal(got)
+		}
 	})
 	t.Run("lost team access", func(t *testing.T) {
 		list(teamBucket, "", 200)
 		if err := ts2.RemoveMember(ctx, buckets.Actor{UserID: other.ID}, team.ID, owner.ID); err != nil {
 			t.Fatal(err)
 		}
-		list(teamBucket, "", 404)
+		if got := string(request("GET", base+"/buckets/"+teamBucket, nil, tok, "", 404)); got != notFound {
+			t.Fatal(got)
+		}
 	})
 	t.Run("revoked", func(t *testing.T) {
 		request("DELETE", "/api/v2/device/me", nil, tok, "", 204)
 		got := string(request("GET", base+"/buckets", nil, tok, "", 401))
-		if !strings.Contains(got, "Device token is invalid or revoked") {
+		if got != `{"error":"Device token is invalid or revoked"}`+"\n" {
 			t.Fatal(got)
 		}
 	})

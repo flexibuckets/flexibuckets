@@ -1,9 +1,11 @@
 package devices
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
+	"github.com/flexibuckets/flexibuckets/server/internal/files"
 	"github.com/flexibuckets/flexibuckets/server/internal/httpx"
 )
 
@@ -42,7 +44,7 @@ func (h *Handler) browseList(w http.ResponseWriter, r *http.Request, d Device) {
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	out, err := h.files.List(r.Context(), d.UserID, r.PathValue("id"), folder, q.Get("cursor"), limit)
 	if err != nil {
-		h.fileError(w, err)
+		h.readError(w, err)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, out)
@@ -51,8 +53,24 @@ func (h *Handler) browseList(w http.ResponseWriter, r *http.Request, d Device) {
 func (h *Handler) browseDownload(w http.ResponseWriter, r *http.Request, d Device) {
 	out, err := h.files.DownloadURL(r.Context(), h.deviceActor(r, d), r.PathValue("id"), false)
 	if err != nil {
-		h.fileError(w, err)
+		h.readError(w, err)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, out)
+}
+
+// readError maps browse failures to read wording; fileError's upload and write
+// copy would reach the phone as-is.
+func (h *Handler) readError(w http.ResponseWriter, err error) {
+	var ve *files.ValidationError
+	switch {
+	case errors.As(err, &ve):
+		httpx.Error(w, http.StatusBadRequest, ve.Msg)
+	case errors.Is(err, files.ErrNotFound):
+		httpx.Error(w, http.StatusNotFound, "File or folder not found")
+	case errors.Is(err, files.ErrForbidden):
+		httpx.Error(w, http.StatusForbidden, "You no longer have access to this bucket")
+	default:
+		h.fail(w, err)
+	}
 }
