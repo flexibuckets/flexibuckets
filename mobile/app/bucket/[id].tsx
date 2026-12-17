@@ -5,8 +5,9 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { File as BucketFile, Folder, Listing } from "../../src/api/types";
+import { folderNav } from "../../src/domain/folder-nav";
 import { formatDate, formatSize } from "../../src/domain/format";
-import { StorageUnreachable, downloadFile, hasSpaceFor } from "../../src/features/download";
+import { StorageRefused, StorageUnreachable, downloadErrorCopy, downloadFile, hasSpaceFor } from "../../src/features/download";
 import { QueryError, READ_OFF_COPY, isReadOff } from "../../src/features/query-error";
 import { useSession } from "../../src/features/session-context";
 import { useTheme } from "../../src/features/use-theme";
@@ -55,9 +56,9 @@ export default function BucketScreen() {
     : [];
 
   function openFolder(folderId?: string) {
-    if (folderId === folder || (!folderId && !folder)) return;
-    // Push, so the Android Back button goes up one folder instead of leaving the bucket.
-    router.push({ pathname: "/bucket/[id]", params: folderId ? { id, folder: folderId } : { id } });
+    const nav = folderNav(folder, folderId, first?.path ?? []);
+    if (nav.kind === "push") router.push({ pathname: "/bucket/[id]", params: folderId ? { id, folder: folderId } : { id } });
+    else if (nav.kind === "back") router.dismiss(nav.levels);
   }
 
   async function onFile(file: BucketFile) {
@@ -80,11 +81,11 @@ export default function BucketScreen() {
       const message =
         isReadOff(e)
           ? READ_OFF_COPY
-          : e instanceof StorageUnreachable
-          ? `Can't reach this bucket's storage from this phone${host ? ` (${host})` : ""}`
-          : e instanceof Error
-            ? e.message
-            : "Download failed";
+          : e instanceof StorageUnreachable || e instanceof StorageRefused
+            ? downloadErrorCopy(e, host)
+            : e instanceof Error
+              ? e.message
+              : "Download failed";
       setDl({ state: "error", fileId: file.id, message });
     }
   }
