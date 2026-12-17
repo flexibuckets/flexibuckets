@@ -108,7 +108,7 @@ export default function Connect() {
         <TextInput style={input} value={name} onChangeText={setName} maxLength={100} />
 
         <Link href="/scan" asChild>
-          <Pressable style={[styles.button, { borderWidth: 1, borderColor: t.line }]}>
+          <Pressable style={StyleSheet.flatten([styles.button, { borderWidth: 1, borderColor: t.line }])}>
             <Text style={{ color: t.text, fontWeight: "600" }}>Scan QR code</Text>
           </Pressable>
         </Link>
