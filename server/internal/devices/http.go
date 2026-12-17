@@ -61,6 +61,9 @@ func (h *Handler) Routes(m *http.ServeMux, session func(http.Handler) http.Handl
 	m.HandleFunc("POST /api/v2/device/uploads/{id}/complete", h.device(h.complete))
 	m.HandleFunc("DELETE /api/v2/device/uploads/{id}", h.device(h.abort))
 	m.HandleFunc("PUT /api/v2/device/progress", h.device(h.reportProgress))
+	m.HandleFunc("GET /api/v2/device/browse/buckets", h.reader(h.browseBuckets))
+	m.HandleFunc("GET /api/v2/device/browse/buckets/{id}", h.reader(h.browseList))
+	m.HandleFunc("POST /api/v2/device/browse/files/{id}/download", h.reader(h.browseDownload))
 }
 
 func randomToken(prefix string, n int) string {
