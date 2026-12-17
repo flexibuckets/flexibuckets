@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { File as BucketFile, Folder, Listing } from "../../src/api/types";
 import { formatDate, formatSize } from "../../src/domain/format";
 import { StorageUnreachable, downloadFile, hasSpaceFor } from "../../src/features/download";
-import { QueryError } from "../../src/features/query-error";
+import { QueryError, READ_OFF_COPY, isReadOff } from "../../src/features/query-error";
 import { useSession } from "../../src/features/session-context";
 import { useTheme } from "../../src/features/use-theme";
 
@@ -55,7 +55,9 @@ export default function BucketScreen() {
     : [];
 
   function openFolder(folderId?: string) {
-    router.setParams({ folder: folderId });
+    if (folderId === folder || (!folderId && !folder)) return;
+    // Push, so the Android Back button goes up one folder instead of leaving the bucket.
+    router.push({ pathname: "/bucket/[id]", params: folderId ? { id, folder: folderId } : { id } });
   }
 
   async function onFile(file: BucketFile) {
@@ -76,7 +78,9 @@ export default function BucketScreen() {
     } catch (e) {
       if (guard(e)) return;
       const message =
-        e instanceof StorageUnreachable
+        isReadOff(e)
+          ? READ_OFF_COPY
+          : e instanceof StorageUnreachable
           ? `Can't reach this bucket's storage from this phone${host ? ` (${host})` : ""}`
           : e instanceof Error
             ? e.message
