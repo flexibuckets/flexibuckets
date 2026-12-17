@@ -1,199 +1,90 @@
+import Feather from "@expo/vector-icons/Feather";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import * as Sharing from "expo-sharing";
-import { useEffect, useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { File as BucketFile, Folder, Listing } from "../../src/api/types";
+import type { File as RemoteFile, Folder, Listing } from "../../src/api/types";
 import { folderNav } from "../../src/domain/folder-nav";
 import { formatDate, formatSize } from "../../src/domain/format";
-import { StorageRefused, StorageUnreachable, downloadErrorCopy, downloadFile, hasSpaceFor } from "../../src/features/download";
-import { QueryError, READ_OFF_COPY, isReadOff } from "../../src/features/query-error";
+import { previewKind } from "../../src/domain/preview";
+import { Destination } from "../../src/features/destination";
+import { Preview } from "../../src/features/preview";
+import { QueryError } from "../../src/features/query-error";
 import { useSession } from "../../src/features/session-context";
+import { Badge, Empty, IconButton, More, PAGE, Screen } from "../../src/features/ui";
 import { useTheme } from "../../src/features/use-theme";
 
-type Row = { kind: "folder"; folder: Folder } | { kind: "file"; file: BucketFile };
-
-type Dl =
-  | { state: "idle" }
-  | { state: "working"; fileId: string; done: number; total: number }
-  | { state: "ready"; fileId: string; uri: string; type: string; name: string }
-  | { state: "error"; fileId: string; message: string };
-
-/** Host of a URL without relying on the URL class. */
-function hostOf(url: string): string {
-  const m = /^[a-z][a-z0-9+.-]*:\/\/(?:[^/@]*@)?([^/?#]+)/i.exec(url);
-  return m ? m[1] : "";
-}
+type Row = Folder | RemoteFile;
 
 export default function BucketScreen() {
   const t = useTheme();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { client, guard } = useSession();
   const { id, folder } = useLocalSearchParams<{ id: string; folder?: string }>();
-  const [dl, setDl] = useState<Dl>({ state: "idle" });
-
+  const [preview, setPreview] = useState<RemoteFile>();
+  const [upload, setUpload] = useState(false);
+  const [limit, setLimit] = useState(PAGE);
   const q = useInfiniteQuery({
     queryKey: ["list", id, folder ?? null],
-    queryFn: ({ pageParam }) => client!.list(id, folder, pageParam || undefined),
+    queryFn: ({ pageParam }) => client!.list(id, folder, pageParam || undefined, PAGE),
     initialPageParam: "",
     getNextPageParam: (last: Listing) => last.next || undefined,
-    enabled: !!client && !!id,
-    retry: false,
+    enabled: !!client && !!id, retry: false,
   });
-
-  useEffect(() => {
-    if (q.error) guard(q.error);
-  }, [q.error, guard]);
+  useEffect(() => { if (q.error) guard(q.error); }, [q.error, guard]);
 
   const first = q.data?.pages[0];
-  const rows: Row[] = first
-    ? [
-        ...first.folders.map((f): Row => ({ kind: "folder", folder: f })),
-        ...q.data!.pages.flatMap((p) => p.files.map((f): Row => ({ kind: "file", file: f }))),
-      ]
-    : [];
-
+  const rows = useMemo<Row[]>(() => first ? [...first.folders, ...q.data!.pages.flatMap(p => p.files)] : [], [first, q.data]);
   function openFolder(folderId?: string) {
     const nav = folderNav(folder, folderId, first?.path ?? []);
-    if (nav.kind === "push") router.push({ pathname: "/bucket/[id]", params: folderId ? { id, folder: folderId } : { id } });
+    if (nav.kind === "push") router.push({ pathname: "/bucket/[id]", params: { id, folder: folderId } });
     else if (nav.kind === "back") router.dismiss(nav.levels);
   }
-
-  async function onFile(file: BucketFile) {
-    if (!client || dl.state === "working") return;
-    if (!hasSpaceFor(file.size)) {
-      setDl({ state: "error", fileId: file.id, message: "Not enough free space on this phone" });
-      return;
-    }
-    setDl({ state: "working", fileId: file.id, done: 0, total: file.size });
-    let host = "";
-    try {
-      const { url, name } = await client.download(file.id);
-      host = hostOf(url);
-      const { uri } = await downloadFile(url, name || file.name, (done, total) =>
-        setDl({ state: "working", fileId: file.id, done, total: total > 0 ? total : file.size }),
-      );
-      setDl({ state: "ready", fileId: file.id, uri, type: file.type, name: file.name });
-    } catch (e) {
-      if (guard(e)) return;
-      const message =
-        isReadOff(e)
-          ? READ_OFF_COPY
-          : e instanceof StorageUnreachable || e instanceof StorageRefused
-            ? downloadErrorCopy(e, host)
-            : e instanceof Error
-              ? e.message
-              : "Download failed";
-      setDl({ state: "error", fileId: file.id, message });
-    }
-  }
-
-  async function onOpen() {
-    if (dl.state !== "ready") return;
-    try {
-      await Sharing.shareAsync(dl.uri, { mimeType: dl.type || undefined });
-    } catch {
-      setDl({ state: "error", fileId: dl.fileId, message: "Couldn't open this file" });
-    }
-  }
-
-  return (
-    <View style={{ flex: 1, backgroundColor: t.bg, paddingTop: insets.top }}>
-      <Stack.Screen options={{ headerShown: false }} />
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 20, paddingBottom: 8 }}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()}>
-          <Text style={{ color: t.accent, fontSize: 16, fontWeight: "600" }}>Back</Text>
-        </Pressable>
-        <Text style={{ color: t.text, fontSize: 20, fontWeight: "700", flex: 1 }} numberOfLines={1}>
-          {first?.bucket.name ?? ""}
-        </Text>
-      </View>
-      {first ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 8, gap: 6, alignItems: "center" }}>
-          <Pressable accessibilityRole="button" onPress={() => openFolder(undefined)}>
-            <Text style={{ color: first.path.length ? t.accent : t.text }}>{first.bucket.name}</Text>
-          </Pressable>
-          {first.path.map((c, i) => (
-            <View key={c.id} style={{ flexDirection: "row", gap: 6 }}>
-              <Text style={{ color: t.muted }}>/</Text>
-              <Pressable accessibilityRole="button" onPress={() => openFolder(c.id)}>
-                <Text style={{ color: i < first.path.length - 1 ? t.accent : t.text }}>{c.name}</Text>
-              </Pressable>
-            </View>
-          ))}
-        </ScrollView>
-      ) : null}
-
-      {dl.state !== "idle" ? (
-        <View style={{ marginHorizontal: 20, marginBottom: 8, padding: 12, backgroundColor: t.card, borderRadius: 10, borderColor: t.line, borderWidth: 1, gap: 8 }}>
-          {dl.state === "working" ? (
-            <>
-              <Text style={{ color: t.text }}>
-                Downloading {formatSize(dl.done)} of {formatSize(dl.total)}
-              </Text>
-              <View style={{ height: 6, borderRadius: 3, backgroundColor: t.track, overflow: "hidden" }}>
-                <View style={{ height: 6, backgroundColor: t.accent, width: `${dl.total > 0 ? Math.min(100, (dl.done / dl.total) * 100) : 0}%` }} />
-              </View>
-            </>
-          ) : dl.state === "ready" ? (
-            <>
-              <Text style={{ color: t.text }} numberOfLines={1}>{dl.name}</Text>
-              <Pressable accessibilityRole="button" onPress={() => void onOpen()} style={{ backgroundColor: t.accent, padding: 10, borderRadius: 8, alignItems: "center" }}>
-                <Text style={{ color: t.onAccent, fontWeight: "600" }}>Open or share</Text>
-              </Pressable>
-            </>
-          ) : (
-            <Text style={{ color: t.danger }}>{dl.message}</Text>
-          )}
-        </View>
-      ) : null}
-
-      {q.isPending ? (
-        <ActivityIndicator color={t.accent} style={{ marginTop: 40 }} />
-      ) : q.isError ? (
-        <QueryError error={q.error} onRetry={() => void q.refetch()} />
-      ) : (
-        <FlatList
-          data={rows}
-          keyExtractor={(r) => (r.kind === "folder" ? `d:${r.folder.id}` : `f:${r.file.id}`)}
-          refreshing={q.isRefetching && !q.isFetchingNextPage}
-          onRefresh={() => void q.refetch()}
-          onEndReached={() => {
-            if (q.hasNextPage && !q.isFetchingNextPage) void q.fetchNextPage();
-          }}
-          ListEmptyComponent={<Text style={{ color: t.muted, textAlign: "center", marginTop: 40 }}>This folder is empty</Text>}
-          renderItem={({ item }) =>
-            item.kind === "folder" ? (
-              <Pressable accessibilityRole="button" onPress={() => openFolder(item.folder.id)} style={rowStyle(t)}>
-                <Text style={{ color: t.text, fontSize: 16, fontWeight: "600" }} numberOfLines={1}>{item.folder.name}</Text>
-                <Text style={{ color: t.muted, marginTop: 2 }}>Folder</Text>
-              </Pressable>
-            ) : (
-              <Pressable accessibilityRole="button" onPress={() => void onFile(item.file)} style={rowStyle(t)}>
-                <Text style={{ color: t.text, fontSize: 16 }} numberOfLines={1}>{item.file.name}</Text>
-                <Text style={{ color: t.muted, marginTop: 2 }}>
-                  {formatSize(item.file.size)} · {formatDate(item.file.updatedAt)}
-                </Text>
-              </Pressable>
-            )
-          }
-          ListFooterComponent={q.isFetchingNextPage ? <ActivityIndicator color={t.accent} style={{ margin: 16 }} /> : undefined}
-        />
-      )}
-    </View>
-  );
-}
-
-function rowStyle(t: ReturnType<typeof useTheme>) {
-  return {
-    marginHorizontal: 20,
-    marginBottom: 8,
-    padding: 14,
-    backgroundColor: t.card,
-    borderColor: t.line,
-    borderWidth: 1,
-    borderRadius: 12,
+  const next = rows.length > limit ? () => setLimit(limit + PAGE)
+    : q.hasNextPage && !q.isFetching ? () => { setLimit(limit + PAGE); void q.fetchNextPage(); } : undefined;
+  const icons = {
+    folder: ["folder", t.amber], image: ["image", t.violet], video: ["film", t.accent],
+    audio: ["music", t.green], text: ["file-text", t.blue], pdf: ["file-text", t.accent], other: ["file", t.muted],
   } as const;
+
+  return <Screen tab="Files" back title={first?.folder?.name ?? first?.bucket.name ?? "Files"}
+    action={first && first.bucket.access.permission !== "READ_ONLY" ?
+      <IconButton icon="upload" label="Upload here" onPress={() => setUpload(true)} /> : null}>
+    {preview && <Preview file={preview} close={() => setPreview(undefined)} />}
+    {upload && <Destination bucket={id} folder={first?.path.map(p => p.name).join("/")} close={() => setUpload(false)} />}
+    {first && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }}
+      contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 14, gap: 4, alignItems: "center" }}>
+      {[{ name: first.bucket.name, id: "" }, ...first.path].map((crumb, i) => (
+        <Pressable key={crumb.id} accessibilityRole="button" onPress={() => openFolder(crumb.id || undefined)}
+          style={{ flexDirection: "row", gap: 6, paddingVertical: 8, alignItems: "center" }}>
+          <Feather name={i ? "chevron-right" : "database"} color={t.muted} size={15} />
+          <Text style={{ fontWeight: "600", color: i === first.path.length ? t.text2 : t.accent }}>{crumb.name}</Text>
+        </Pressable>))}
+    </ScrollView>}
+    {q.isPending ? <ActivityIndicator color={t.accent} /> : q.isError && !q.isFetchNextPageError ?
+      <QueryError error={q.error} onRetry={() => void q.refetch()} /> :
+      <FlatList<Row> data={rows.slice(0, limit)} keyExtractor={item => item.id}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }}
+        refreshing={q.isRefetching && !q.isFetchingNextPage} onRefresh={() => void q.refetch()}
+        onEndReachedThreshold={0.6} onEndReached={q.isFetchNextPageError ? undefined : next}
+        ListEmptyComponent={<Empty icon="folder" title="This folder is empty" detail="Files and subfolders will appear here." />}
+        ListFooterComponent={q.isFetchNextPageError ? <QueryError error={q.error} onRetry={() => void q.fetchNextPage()} />
+          : <More busy={q.isFetchingNextPage} onPress={next} />}
+        renderItem={({ item }) => {
+          const isFile = "type" in item;
+          const [icon, color] = icons[isFile ? previewKind(item.type, item.name) : "folder"];
+          return <Pressable accessibilityRole="button" onPress={() => isFile ? setPreview(item) : openFolder(item.id)}
+            style={({ pressed }) => ({ flexDirection: "row", paddingHorizontal: 12, paddingVertical: 13, gap: 13,
+              alignItems: "center", borderBottomWidth: 1, borderColor: t.line2, backgroundColor: pressed ? t.hover : t.card })}>
+            <Badge icon={icon} color={color} />
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={{ color: t.text, fontWeight: "600", fontSize: 16 }} numberOfLines={1}>{item.name}</Text>
+              <Text style={{ color: t.muted, fontSize: 13 }}>
+                {isFile ? formatSize(item.size) : item.items + (item.items === 1 ? " item" : " items")} · {formatDate(item.updatedAt)}
+              </Text>
+            </View>
+            <Feather name={isFile ? "eye" : "chevron-right"} color={t.muted} size={18} />
+          </Pressable>;
+        }} />}
+  </Screen>;
 }

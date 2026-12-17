@@ -1,12 +1,14 @@
-import { Redirect } from "expo-router";
 import { View } from "react-native";
 import { useSession } from "../src/features/session-context";
 import { useTheme } from "../src/features/use-theme";
+import Buckets from "./buckets";
+import Connect from "./connect";
 
-/** Entry route: shows a blank themed screen while the session loads, then routes by session. */
+// Protected screens fall back here on sign-in or revocation. Rendering the
+// destination directly avoids a second navigation during the native stack reset.
 export default function Index() {
   const { session, ready } = useSession();
   const t = useTheme();
   if (!ready) return <View style={{ flex: 1, backgroundColor: t.bg }} />;
-  return <Redirect href={session ? "/buckets" : "/connect"} />;
+  return session ? <Buckets /> : <Connect />;
 }

@@ -1,7 +1,7 @@
 import * as Device from "expo-device";
 import { Link, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { ApiError, createClient } from "../src/api/client";
 import { checkServerAddress } from "../src/domain/address";
 import { useSession } from "../src/features/session-context";
@@ -70,7 +70,16 @@ export default function Connect() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.bg }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <Text style={[styles.title, { color: t.text }]}>Connect to FlexiBuckets</Text>
+        <View style={{ padding: 22, backgroundColor: t.ink, borderRadius: 24, gap: 14, marginBottom: 10 }}>
+          <Image source={require("../assets/favicon.png")} style={{ width: 42, height: 42 }} />
+          <Text style={styles.title}>Connect to FlexiBuckets</Text>
+          <Text style={{ color: "#DCE5F7", lineHeight: 20 }}>Open Settings → Devices on the web. Scan the QR code or enter your pairing details below.</Text>
+          <Link href="/scan" asChild>
+            <Pressable style={StyleSheet.flatten([styles.button, { backgroundColor: "#FFFFFF" }])}>
+              <Text style={{ color: t.ink, fontWeight: "700" }}>Scan QR code</Text>
+            </Pressable>
+          </Link>
+        </View>
         {notice ? (
           <Pressable onPress={clearNotice} style={[styles.banner, { backgroundColor: t.card, borderColor: t.line }]}>
             <Text style={{ color: t.text }}>{notice}</Text>
@@ -107,12 +116,6 @@ export default function Connect() {
         <Text style={label}>Device name</Text>
         <TextInput style={input} value={name} onChangeText={setName} maxLength={100} />
 
-        <Link href="/scan" asChild>
-          <Pressable style={StyleSheet.flatten([styles.button, { borderWidth: 1, borderColor: t.line }])}>
-            <Text style={{ color: t.text, fontWeight: "600" }}>Scan QR code</Text>
-          </Pressable>
-        </Link>
-
         {error ? <Text style={{ color: t.danger }}>{error}</Text> : null}
 
         {confirmed ? (
@@ -135,10 +138,10 @@ export default function Connect() {
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 24, gap: 10, paddingTop: 64 },
-  title: { fontSize: 24, fontWeight: "700", marginBottom: 8 },
-  label: { fontSize: 13, marginTop: 8 },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
-  button: { alignItems: "center", paddingVertical: 14, borderRadius: 10, marginTop: 8 },
+  body: { padding: 22, gap: 8, paddingTop: 52, paddingBottom: 60 },
+  title: { fontSize: 25, fontWeight: "800", letterSpacing: -.9, color: "#FFFFFF" },
+  label: { fontSize: 14, fontWeight: "600", marginTop: 8 },
+  input: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
+  button: { alignItems: "center", paddingVertical: 14, borderRadius: 14, marginTop: 8 },
   banner: { borderWidth: 1, borderRadius: 10, padding: 12 },
 });

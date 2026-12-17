@@ -20,6 +20,10 @@ jest.mock("expo-file-system", () => {
   }
   class File {
     uri: string;
+    exists = false;
+    delete() {
+      mockDelete(this.uri);
+    }
     constructor(...parts: (string | { uri: string })[]) {
       this.uri = parts.map((p) => (typeof p === "string" ? p : p.uri)).join("/");
     }
@@ -73,6 +77,18 @@ describe("downloadFile", () => {
     await expect(downloadFile("https://s3.example.com/x", "a.txt", () => {})).rejects.toBeInstanceOf(
       StorageUnreachable,
     );
+    expect(mockDelete).not.toHaveBeenCalledWith("file:///cache/downloads/a.txt");
+  });
+
+  it("removes the partial Android file immediately when a transfer breaks", async () => {
+    mockDownload.mockImplementationOnce(async (_url: string, dest: { exists: boolean }) => {
+      dest.exists = true;
+      throw new Error("unexpected end of stream");
+    });
+    await expect(downloadFile("https://s3.example.com/x", "partial.txt", () => {})).rejects.toBeInstanceOf(
+      StorageUnreachable,
+    );
+    expect(mockDelete).toHaveBeenCalledWith("file:///cache/downloads/partial.txt");
   });
 
   it("turns an HTTP error from storage into StorageRefused with its status", async () => {

@@ -1,32 +1,14 @@
-// Copied from the web app's Paper (light) and Studio (dark) theme tokens.
+// The cube's vermilion is reserved for primary actions and the current tab.
 export const paper = {
-  bg: "#fbf8f3",
-  side: "#f3ede3",
-  card: "#ffffff",
-  line: "#efe7da",
-  line2: "#f6f1e9",
-  text: "#2b2622",
-  text2: "#5c534b",
-  muted: "#8a7f74",
-  accent: "#c8553d",
-  onAccent: "#ffffff",
-  track: "#e6dccd",
-  hover: "#ffffff",
-  danger: "#b42318",
+  bg: "#F5F6FA", side: "#FFEBE6", card: "#FFFFFF", line: "#E1E4EC", line2: "#ECEEF4",
+  text: "#172139", text2: "#46526B", muted: "#606D84", accent: "#C63521", onAccent: "#FFFFFF",
+  track: "#E6EAF2", hover: "#EFF2F8", danger: "#B42318", blue: "#2962B8", green: "#117657",
+  violet: "#7542B4", amber: "#AC660C", ink: "#182540",
 };
 
 export const studio: typeof paper = {
-  bg: "#0b0b0c",
-  side: "#0f0f11",
-  card: "#141416",
-  line: "#232327",
-  line2: "#1b1b1e",
-  text: "#ededed",
-  text2: "#a1a1a6",
-  muted: "#7c7c82",
-  accent: "#a3e635",
-  onAccent: "#0b0b0c",
-  track: "#232327",
-  hover: "#1c1c1f",
-  danger: "#f97066",
+  bg: "#0F1522", side: "#412421", card: "#192234", line: "#2C374B", line2: "#243045",
+  text: "#F5F7FC", text2: "#CCD4E2", muted: "#A0AEC5", accent: "#FF806B", onAccent: "#29100C",
+  track: "#33405A", hover: "#243047", danger: "#FF948B", blue: "#8FB9FF", green: "#65D5B0",
+  violet: "#C6A1FF", amber: "#F2B75F", ink: "#202E49",
 };

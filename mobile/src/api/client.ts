@@ -1,4 +1,4 @@
-import type { BrowseBucket, DeviceInfo, Listing } from "./types";
+import type { BrowseBucket, DeviceInfo, Listing, Upload, WriteBucket } from "./types";
 
 export const REVOKED = "Device token is invalid or revoked";
 
@@ -47,15 +47,40 @@ export function createClient(origin: string, token?: string, fetchImpl: typeof f
     forget: () => call<void>("/api/v2/device/me", { method: "DELETE" }),
     buckets: async () =>
       (await call<{ buckets: BrowseBucket[] }>("/api/v2/device/browse/buckets")).buckets,
-    list: (bucketId: string, folderId?: string, cursor?: string) => {
+    list: (bucketId: string, folderId?: string, cursor?: string, limit?: number) => {
       const q = new URLSearchParams();
       if (folderId) q.set("folder", folderId);
       if (cursor) q.set("cursor", cursor);
+      if (limit) q.set("limit", String(limit));
       const qs = q.toString();
       return call<Listing>(
         `/api/v2/device/browse/buckets/${encodeURIComponent(bucketId)}${qs ? `?${qs}` : ""}`,
       );
     },
+    writable: async () => (await call<{ buckets: WriteBucket[] }>("/api/v2/device/buckets")).buckets,
+    // Backups replace their earlier upload of the same path, like the desktop app.
+    startUpload: async (bucketId: string, path: string, size: number, type: string) =>
+      (await call<{ upload: Upload }>("/api/v2/device/uploads", {
+        method: "POST", body: JSON.stringify({ bucketId, path, size, type }),
+      })).upload,
+    startCopy: async (bucketId: string, path: string, size: number, type: string) =>
+      (await call<{ upload: Upload }>("/api/v2/device/uploads/copy", {
+        method: "POST", body: JSON.stringify({ bucketId, path, size, type }),
+      })).upload,
+    status: async (id: string) =>
+      (await call<{ upload: Upload }>(`/api/v2/device/uploads/${encodeURIComponent(id)}`)).upload,
+    sign: async (id: string, parts: number[]) =>
+      (await call<{ upload: Upload }>(`/api/v2/device/uploads/${encodeURIComponent(id)}/sign`, {
+        method: "POST", body: JSON.stringify({ parts }),
+      })).upload,
+    complete: async (id: string) =>
+      (await call<{ file: { name: string } }>(`/api/v2/device/uploads/${encodeURIComponent(id)}/complete`, {
+        method: "POST",
+      })).file,
+    abort: (id: string) =>
+      call<void>(`/api/v2/device/uploads/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    preview: (fileId: string) =>
+      call<{ url: string }>(`/api/v2/device/browse/files/${encodeURIComponent(fileId)}/preview`, { method: "POST" }),
     download: (fileId: string) =>
       call<{ url: string; expiresAt: string; name: string }>(
         `/api/v2/device/browse/files/${encodeURIComponent(fileId)}/download`,
