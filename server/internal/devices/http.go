@@ -89,11 +89,18 @@ func (h *Handler) auditAction(r *http.Request, user, action, id, name string) {
 func sessionUser(r *http.Request) string { p, _ := auth.FromContext(r.Context()); return p.User.ID }
 
 func (h *Handler) pairing(w http.ResponseWriter, r *http.Request) {
+	// canRead is optional: older web clients send no body, which keeps the device upload-only.
+	var in struct {
+		CanRead bool `json:"canRead"`
+	}
+	if r.ContentLength != 0 && !httpx.Decode(w, r, &in, 1024) {
+		return
+	}
 	code := randomToken("", 18)
 	expires := time.Now().Add(10 * time.Minute).UTC()
 	_, err := h.db.Exec(r.Context(), `DELETE FROM fb_device_pairings WHERE expires_at < now()`)
 	if err == nil {
-		_, err = h.db.Exec(r.Context(), `INSERT INTO fb_device_pairings(code_hash,user_id,expires_at) VALUES ($1,$2,$3)`, hash(code), sessionUser(r), expires)
+		_, err = h.db.Exec(r.Context(), `INSERT INTO fb_device_pairings(code_hash,user_id,expires_at,can_read) VALUES ($1,$2,$3,$4)`, hash(code), sessionUser(r), expires, in.CanRead)
 	}
 	if err != nil {
 		h.fail(w, err)
@@ -129,7 +136,8 @@ func (h *Handler) pair(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(context.WithoutCancel(r.Context()))
 	var user string
-	err = tx.QueryRow(r.Context(), `DELETE FROM fb_device_pairings WHERE code_hash=$1 AND expires_at>now() RETURNING user_id`, hash(in.Code)).Scan(&user)
+	var canRead bool
+	err = tx.QueryRow(r.Context(), `DELETE FROM fb_device_pairings WHERE code_hash=$1 AND expires_at>now() RETURNING user_id,can_read`, hash(in.Code)).Scan(&user, &canRead)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, http.StatusBadRequest, "Pairing code is invalid or expired")
 		return
@@ -139,7 +147,7 @@ func (h *Handler) pair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, token := ids.New(), randomToken("fbdev_", 32)
-	_, err = tx.Exec(r.Context(), `INSERT INTO fb_devices(id,user_id,name,platform,token_hash) VALUES ($1,$2,$3,$4,$5)`, id, user, in.Name, in.Platform, hash(token))
+	_, err = tx.Exec(r.Context(), `INSERT INTO fb_devices(id,user_id,name,platform,token_hash,can_read) VALUES ($1,$2,$3,$4,$5,$6)`, id, user, in.Name, in.Platform, hash(token), canRead)
 	if err == nil {
 		err = tx.Commit(r.Context())
 	}
@@ -148,6 +156,9 @@ func (h *Handler) pair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.auditAction(r, user, "DEVICE_PAIRED", id, in.Name)
+	if canRead {
+		h.auditAction(r, user, "DEVICE_READ_GRANT", id, in.Name)
+	}
 	httpx.JSON(w, http.StatusCreated, map[string]string{"id": id, "token": token, "userId": user})
 }
 
