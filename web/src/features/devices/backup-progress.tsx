@@ -14,7 +14,7 @@ export type DeviceProgress = {
 };
 export type Scope = { bucketId: string; prefixes: string[] };
 export type Device = {
-  id: string; name: string; platform: string; userEmail: string; lastSeen: string | null;
+  id: string; name: string; platform: string; userId: string; userEmail: string; canRead: boolean; lastSeen: string | null;
   revokedAt: string | null; scope: Scope[] | null; progress: DeviceProgress | null;
 };
 
