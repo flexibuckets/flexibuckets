@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react-native";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { ApiError, REVOKED } from "../src/api/client";
 import { SessionProvider, useSession } from "../src/features/session-context";
@@ -14,7 +15,12 @@ jest.mock("expo-secure-store", () => ({
   }),
 }));
 
-const wrapper = ({ children }: { children: ReactNode }) => <SessionProvider>{children}</SessionProvider>;
+const queryClient = new QueryClient();
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={queryClient}>
+    <SessionProvider>{children}</SessionProvider>
+  </QueryClientProvider>
+);
 
 async function setup() {
   const hook = await renderHook(() => useSession(), { wrapper });
@@ -23,7 +29,10 @@ async function setup() {
 }
 
 describe("session context", () => {
-  beforeEach(() => mockStore.clear());
+  beforeEach(() => {
+    mockStore.clear();
+    queryClient.clear();
+  });
 
   it("signIn saves both keys", async () => {
     const { result } = await setup();
@@ -57,5 +66,15 @@ describe("session context", () => {
     expect(handled).toBe(false);
     expect(mockStore.get("fb.token")).toBe("tok");
     expect(result.current.session).not.toBeNull();
+  });
+
+  it("clears cached queries on sign-in and sign-out", async () => {
+    const { result } = await setup();
+    queryClient.setQueryData(["buckets"], ["old"]);
+    await act(() => result.current.signIn("https://x.test", "tok"));
+    expect(queryClient.getQueryData(["buckets"])).toBeUndefined();
+    queryClient.setQueryData(["buckets"], ["old"]);
+    await act(() => result.current.signOut());
+    expect(queryClient.getQueryData(["buckets"])).toBeUndefined();
   });
 });

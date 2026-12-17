@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createClient, isRevoked, type Client } from "../api/client";
 import { clearSession, loadSession, saveSession, type Session } from "../session";
@@ -20,6 +21,7 @@ type SessionValue = {
 const Ctx = createContext<SessionValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -37,15 +39,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (origin: string, token: string) => {
     await saveSession({ origin, token });
+    // Cached data belongs to the previous server or account.
+    queryClient.clear();
     setNotice(null);
     setSession({ origin, token });
-  }, []);
+  }, [queryClient]);
 
   const signOut = useCallback(async (message?: string) => {
     await clearSession();
+    queryClient.clear();
     setSession(null);
     setNotice(message ?? null);
-  }, []);
+  }, [queryClient]);
 
   const guard = useCallback(
     (e: unknown) => {
