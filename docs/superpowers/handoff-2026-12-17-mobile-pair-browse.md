@@ -49,7 +49,7 @@ Still to check on the phone: more than 500 files in a folder (paging), airplane 
 ## How the phone build is set up on this PC
 
 - Android SDK: `E:\Android\Sdk`. User `ANDROID_HOME` points there. Packages: platform-tools, platforms/android-37.0, build-tools/37.0.0, ndk/27.1.12297006, cmake/3.22.1 and 3.31.6. The new `sdkmanager` names packages with `/`, not `;`.
-- Windows long paths are on. The native build still needs CMake 3.31.6: after each `bunx expo prebuild`, add `cmake.dir=E\:\\Android\\Sdk\\cmake\\3.31.6` to `mobile/android/local.properties`.
+- Windows long paths are on. The native build still needs CMake 3.31.6: after each `bunx expo prebuild`, make sure `mobile/android/local.properties` has `sdk.dir=E\:\\Android\\Sdk` and `cmake.dir=E\:\\Android\\Sdk\\cmake\\3.31.6`.
 - The app is built from a second worktree at `E:\fb` (detached at `6d4be68`, plus copies of the later mobile files), because `F:\opensource\flexibuckets\mobile` gives paths too long for the C++ build. Copy changed files into it, or move it with `git -C E:/fb checkout --detach <commit>`.
 - Build: `cd E:\fb\mobile; bunx expo prebuild -p android`, add the CMake line, then `cd android; .\gradlew.bat assembleDebug` and `adb install -r app\build\outputs\apk\debug\app-debug.apk`. A full build takes about 7 minutes.
 - The debug build loads JavaScript from Metro: `cd E:\fb\mobile; bunx expo start --dev-client --port 8081`. JavaScript changes then need only a restart of the app, not a rebuild. Icons, `app.json` and native packages need a rebuild.

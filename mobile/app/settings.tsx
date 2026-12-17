@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { Stack, useRouter } from "expo-router";
 import { useEffect } from "react";
-import { ActivityIndicator, Alert, Pressable, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ActivityIndicator, Alert, ScrollView, Text, View } from "react-native";
+import { Button, Panel, Screen } from "../src/features/ui";
 import { revokeOnServer } from "../src/features/disconnect";
 import { QueryError } from "../src/features/query-error";
 import { useSession } from "../src/features/session-context";
@@ -10,8 +9,6 @@ import { useTheme } from "../src/features/use-theme";
 
 export default function Settings() {
   const t = useTheme();
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { session, client, guard, signOut } = useSession();
   const q = useQuery({ queryKey: ["me"], queryFn: () => client!.me(), enabled: !!client, retry: false });
 
@@ -52,12 +49,9 @@ export default function Settings() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg, paddingTop: insets.top, padding: 20 }}>
-      <Stack.Screen options={{ headerShown: false }} />
-      <Pressable accessibilityRole="button" onPress={() => router.back()} style={{ paddingVertical: 12 }}>
-        <Text style={{ color: t.accent, fontSize: 16, fontWeight: "600" }}>Back</Text>
-      </Pressable>
-      <Text style={{ color: t.text, fontSize: 24, fontWeight: "700", marginBottom: 12 }}>Settings</Text>
+    <Screen title="Settings" back>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 20, gap: 20 }}>
+      <Panel>
       {row("Server", session?.origin ?? "")}
       {q.isPending ? (
         <ActivityIndicator color={t.accent} />
@@ -69,13 +63,10 @@ export default function Settings() {
           {row("Account", q.data.userEmail)}
         </>
       )}
-      <Pressable
-        accessibilityRole="button"
-        onPress={disconnect}
-        style={{ marginTop: 24, padding: 14, borderRadius: 10, borderWidth: 1, borderColor: t.danger, alignItems: "center" }}
-      >
-        <Text style={{ color: t.danger, fontWeight: "600" }}>Disconnect</Text>
-      </Pressable>
-    </View>
+      </Panel>
+      <Text style={{ color: t.muted, lineHeight: 21 }}>Disconnecting stops folder backups. Files saved to Android Downloads and files in your buckets are kept.</Text>
+      <Button label="Disconnect" danger icon="log-out" onPress={disconnect} />
+      </ScrollView>
+    </Screen>
   );
 }

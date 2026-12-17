@@ -63,18 +63,26 @@ export async function downloadFile(
   url: string,
   name: string,
   onProgress: (done: number, total: number) => void,
+  options?: { id: string; signal: AbortSignal },
 ): Promise<{ uri: string }> {
-  cleanDownloads();
-  const dir = downloadsDir();
+  if (!options) cleanDownloads();
+  const dir = options ? new Directory(downloadsDir(), options.id) : downloadsDir();
   dir.create({ idempotent: true, intermediates: true });
   const dest = new File(dir, safeName(name));
   try {
     const file = await File.downloadFileAsync(url, dest, {
       idempotent: true,
+      signal: options?.signal,
       onProgress: (p) => onProgress(p.bytesWritten, p.totalBytes),
     });
     return { uri: file.uri };
   } catch (e) {
+    // Android streams directly to the destination, even when the transfer fails.
+    try {
+      if (dest.exists) dest.delete();
+    } catch {
+      // Keep the download error. cleanDownloads retries on startup or the next download.
+    }
     // Never carry the original error: it can embed the signed URL. Keep only the HTTP status.
     const status = /response has status: (\d{3})/.exec(e instanceof Error ? e.message : "");
     throw status ? new StorageRefused(Number(status[1])) : new StorageUnreachable();

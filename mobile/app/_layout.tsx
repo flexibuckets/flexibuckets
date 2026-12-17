@@ -5,17 +5,10 @@ import { useColorScheme } from "react-native";
 import { useEffect, useState } from "react";
 import { cleanDownloads } from "../src/features/download";
 import { SessionProvider, useSession } from "../src/features/session-context";
+import { QueueProvider } from "../src/features/queue-context";
 
 function Gate() {
-  const { session, client, guard } = useSession();
-
-  // Verify the stored token on start; a revoked token signs the device out.
-  useEffect(() => {
-    if (!client) return;
-    client.me().catch((e) => {
-      guard(e);
-    });
-  }, [client, guard]);
+  const { session } = useSession();
 
   // The Stack is always mounted; routes are gated with Stack.Protected so that
   // cold-start deep links (flexibuckets://pair) are not lost to an early redirect.
@@ -31,6 +24,8 @@ function Gate() {
         <Stack.Screen name="buckets" />
         <Stack.Screen name="bucket/[id]" />
         <Stack.Screen name="settings" />
+        <Stack.Screen name="transfers" />
+        <Stack.Screen name="backups" />
       </Stack.Protected>
     </Stack>
   );
@@ -46,7 +41,7 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <SessionProvider>
         <StatusBar style={dark ? "light" : "dark"} />
-        <Gate />
+        <QueueProvider><Gate /></QueueProvider>
       </SessionProvider>
     </QueryClientProvider>
   );

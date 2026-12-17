@@ -36,9 +36,10 @@ The native build creates very long file paths. On Windows:
   Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -Value 1
   ~~~
 
-- Use CMake 3.31.6 or newer, whose `ninja` supports long paths. CMake 3.22.1 fails with `Filename longer than 260 characters`. After `prebuild`, add this line to `mobile/android/local.properties`, which is not committed:
+- Use CMake 3.31.6 or newer, whose `ninja` supports long paths. CMake 3.22.1 fails with `Filename longer than 260 characters`. After `prebuild`, make sure `mobile/android/local.properties` (not committed) has both lines. A fresh `prebuild` can leave the file missing, and then Gradle also reports `SDK location not found`:
 
   ~~~
+  sdk.dir=C\:\\path\\to\\Sdk
   cmake.dir=C\:\\path\\to\\Sdk\\cmake\\3.31.6
   ~~~
 

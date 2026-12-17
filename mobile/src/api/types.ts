@@ -8,6 +8,21 @@ export type DeviceInfo = {
 
 export type BrowseBucket = { id: string; name: string; permission: string };
 
+export type WriteBucket = { id: string; name: string; prefixes: string[] | null };
+
+export type Upload = {
+  id: string;
+  name: string;
+  replace: boolean;
+  size: number;
+  mode: "single" | "multipart";
+  partSize?: number;
+  partCount?: number;
+  url?: string;
+  parts?: { number: number; url: string }[];
+  uploaded?: { number: number; size: number }[];
+};
+
 export type Share = { token: string; expiresAt: string | null };
 
 export type File = {
