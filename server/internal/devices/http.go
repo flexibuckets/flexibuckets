@@ -50,7 +50,10 @@ func (h *Handler) Routes(m *http.ServeMux, session func(http.Handler) http.Handl
 	m.Handle("PATCH /api/v2/devices/{id}", session(http.HandlerFunc(h.setScope)))
 	m.Handle("GET /api/v2/devices/policies", session(http.HandlerFunc(h.policies)))
 	m.Handle("PUT /api/v2/devices/policies/{id}", session(http.HandlerFunc(h.setPolicy)))
+	m.Handle("PATCH /api/v2/devices/{id}/read", session(http.HandlerFunc(h.setRead)))
 	m.HandleFunc("POST /api/v2/device/pair", h.pair)
+	m.HandleFunc("GET /api/v2/device/me", h.device(h.me))
+	m.HandleFunc("DELETE /api/v2/device/me", h.device(h.forget))
 	m.HandleFunc("GET /api/v2/device/buckets", h.device(h.deviceBuckets))
 	m.HandleFunc("POST /api/v2/device/uploads", h.device(h.start))
 	m.HandleFunc("GET /api/v2/device/uploads/{id}", h.device(h.status))
@@ -153,6 +156,7 @@ type Device struct {
 	RevokedAt *time.Time `json:"revokedAt"`
 	Scope     []Scope    `json:"scope"`
 	Progress  *Progress  `json:"progress"`
+	CanRead   bool       `json:"canRead"`
 }
 
 // A nil scope permits the user's writable buckets. An empty scope denies all.
@@ -163,7 +167,7 @@ type Scope struct {
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.FromContext(r.Context())
-	rows, err := h.db.Query(r.Context(), `SELECT d.id,d.user_id,d.name,d.platform,d.created_at,d.last_seen_at,d.revoked_at,d.scope,u.email
+	rows, err := h.db.Query(r.Context(), `SELECT d.id,d.user_id,d.name,d.platform,d.created_at,d.last_seen_at,d.revoked_at,d.scope,u.email,d.can_read
 		FROM fb_devices d JOIN "User" u ON u.id=d.user_id WHERE d.user_id=$1 OR $2 ORDER BY d.created_at DESC`, p.User.ID, p.User.IsAdmin)
 	if err != nil {
 		h.fail(w, err)
@@ -173,7 +177,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	out := []Device{}
 	for rows.Next() {
 		var d Device
-		if err := rows.Scan(&d.ID, &d.UserID, &d.Name, &d.Platform, &d.CreatedAt, &d.LastSeen, &d.RevokedAt, &d.Scope, &d.UserEmail); err != nil {
+		if err := rows.Scan(&d.ID, &d.UserID, &d.Name, &d.Platform, &d.CreatedAt, &d.LastSeen, &d.RevokedAt, &d.Scope, &d.UserEmail, &d.CanRead); err != nil {
 			h.fail(w, err)
 			return
 		}
@@ -247,6 +251,59 @@ func (h *Handler) setScope(w http.ResponseWriter, r *http.Request) {
 	h.auditAction(r, p.User.ID, "DEVICE_POLICY_UPDATE", r.PathValue("id"), "Device scope")
 	w.WriteHeader(204)
 }
+
+// Only the device's owner may change what it can read, so admins get 404 too.
+func (h *Handler) setRead(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.FromContext(r.Context())
+	var in struct {
+		CanRead *bool `json:"canRead"`
+	}
+	if !httpx.Decode(w, r, &in, 1024) {
+		return
+	}
+	if in.CanRead == nil {
+		httpx.Error(w, http.StatusBadRequest, "canRead is required")
+		return
+	}
+	var name string
+	err := h.db.QueryRow(r.Context(), `UPDATE fb_devices SET can_read=$3 WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL RETURNING name`,
+		r.PathValue("id"), p.User.ID, *in.CanRead).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, http.StatusNotFound, "Device not found")
+		return
+	}
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	action := "DEVICE_READ_REVOKE"
+	if *in.CanRead {
+		action = "DEVICE_READ_GRANT"
+	}
+	h.auditAction(r, p.User.ID, action, r.PathValue("id"), name)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) me(w http.ResponseWriter, r *http.Request, d Device) {
+	var email string
+	if err := h.db.QueryRow(r.Context(), `SELECT email FROM "User" WHERE id=$1`, d.UserID).Scan(&email); err != nil {
+		h.fail(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"id": d.ID, "name": d.Name, "platform": d.Platform, "canRead": d.CanRead, "userEmail": email})
+}
+
+// forget lets a device disconnect itself.
+func (h *Handler) forget(w http.ResponseWriter, r *http.Request, d Device) {
+	if _, err := h.db.Exec(r.Context(), `UPDATE fb_devices SET revoked_at=COALESCE(revoked_at,now()) WHERE id=$1`, d.ID); err != nil {
+		h.fail(w, err)
+		return
+	}
+	h.progress.delete(d.ID)
+	h.auditAction(r, d.UserID, "DEVICE_REVOKED", d.ID, d.Name)
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *Handler) revoke(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.FromContext(r.Context())
 	var name, owner string
@@ -391,8 +448,8 @@ func (h *Handler) device(next func(http.ResponseWriter, *http.Request, Device)) 
 		}
 		var d Device
 		err := h.db.QueryRow(r.Context(), `UPDATE fb_devices SET last_seen_at=now() WHERE token_hash=$1 AND revoked_at IS NULL
-			RETURNING id,user_id,name,platform,created_at,last_seen_at,revoked_at,scope`, hash(token)).
-			Scan(&d.ID, &d.UserID, &d.Name, &d.Platform, &d.CreatedAt, &d.LastSeen, &d.RevokedAt, &d.Scope)
+			RETURNING id,user_id,name,platform,created_at,last_seen_at,revoked_at,scope,can_read`, hash(token)).
+			Scan(&d.ID, &d.UserID, &d.Name, &d.Platform, &d.CreatedAt, &d.LastSeen, &d.RevokedAt, &d.Scope, &d.CanRead)
 		if errors.Is(err, pgx.ErrNoRows) {
 			httpx.Error(w, 401, "Device token is invalid or revoked")
 			return
@@ -482,7 +539,7 @@ func intersect(a, b []string) []string {
 	return out
 }
 func (h *Handler) deviceActor(r *http.Request, d Device) files.Actor {
-	return files.Actor{UserID: d.UserID, IP: auth.ClientIP(r, h.trustProxy), UserAgent: "FlexiBuckets Desktop device " + d.ID}
+	return files.Actor{UserID: d.UserID, IP: auth.ClientIP(r, h.trustProxy), UserAgent: "FlexiBuckets " + d.Platform + " device " + d.ID}
 }
 func (h *Handler) start(w http.ResponseWriter, r *http.Request, d Device) {
 	var in struct {
