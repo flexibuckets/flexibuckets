@@ -72,7 +72,7 @@ function ComingSoon({ to, icon: Icon, label }: { to: string; icon: LucideIcon; l
 }
 
 function BucketRow({ bucket, onNavigate }: { bucket: Bucket; onNavigate?: () => void }) {
-  const { openEdit, openRemove } = useBucketDialogs();
+  const { openEdit, openRemove, openSync } = useBucketDialogs();
   const owner = bucket.access.role === "owner";
   return (
     <li className="group relative">
@@ -98,6 +98,7 @@ function BucketRow({ bucket, onNavigate }: { bucket: Bucket; onNavigate?: () => 
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
+            <DropdownMenuItem onSelect={() => openSync(bucket)}>Sync bucket</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => openEdit(bucket)}>Edit</DropdownMenuItem>
             <DropdownMenuItem danger onSelect={() => openRemove(bucket)}>
               Remove

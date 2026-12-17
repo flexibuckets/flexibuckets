@@ -4,11 +4,13 @@ import type { Bucket } from "@/api/buckets";
 import { ConnectBucketDialog } from "./connect-dialog";
 import { EditBucketDialog } from "./edit-dialog";
 import { RemoveBucketDialog } from "./remove-dialog";
+import { SyncBucketDialog } from "./sync-dialog";
 
-type Open = { kind: "connect" } | { kind: "edit"; bucket: Bucket } | { kind: "remove"; bucket: Bucket };
+type Open = { kind: "connect" } | { kind: "edit" | "remove" | "sync"; bucket: Bucket };
 
 type Actions = {
   openConnect: () => void;
+  openSync: (bucket: Bucket) => void;
   openEdit: (bucket: Bucket) => void;
   openRemove: (bucket: Bucket) => void;
 };
@@ -24,6 +26,7 @@ export function BucketDialogsProvider({ children }: { children: ReactNode }) {
   const actions = useMemo<Actions>(
     () => ({
       openConnect: () => setOpen({ kind: "connect" }),
+      openSync: (bucket) => setOpen({ kind: "sync", bucket }),
       openEdit: (bucket) => setOpen({ kind: "edit", bucket }),
       openRemove: (bucket) => setOpen({ kind: "remove", bucket }),
     }),
@@ -35,7 +38,8 @@ export function BucketDialogsProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={actions}>
       {children}
-      <ConnectBucketDialog open={open?.kind === "connect"} onOpenChange={close} />
+      <ConnectBucketDialog open={open?.kind === "connect"} onOpenChange={close} onSync={actions.openSync} />
+      {open?.kind === "sync" ? <SyncBucketDialog bucket={open.bucket} onClose={() => setOpen(null)} /> : null}
       {open?.kind === "edit" ? <EditBucketDialog bucket={open.bucket} open onOpenChange={close} /> : null}
       {open?.kind === "remove" ? <RemoveBucketDialog bucket={open.bucket} open onOpenChange={close} /> : null}
     </Ctx.Provider>

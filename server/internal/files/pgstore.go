@@ -581,6 +581,11 @@ func (s *pgStore) ReserveUpload(ctx context.Context, ss Session, c Conflict) (Se
 			// The name is free in this folder, but an object key can still be
 			// in use: a renamed or moved file keeps its original key.
 			ss.Key = prefix + name
+			if ss.UniqueKey {
+				// Reserve under the same approved prefix, even for a name that
+				// is free in Postgres but already exists in the backing bucket.
+				ss.Key = prefix + WithSuffix(name, "-"+ss.FileID)
+			}
 			for i := 0; ; i++ {
 				taken, err := keyTaken(ctx, tx, ss.BucketID, ss.Key)
 				if err != nil {
@@ -592,7 +597,11 @@ func (s *pgStore) ReserveUpload(ctx context.Context, ss Session, c Conflict) (Se
 				if i == 10 {
 					return ErrBusy
 				}
-				ss.Key = prefix + WithSuffix(name, "-"+randomTag())
+				tag := randomTag()
+				if ss.UniqueKey {
+					tag = ids.New()
+				}
+				ss.Key = prefix + WithSuffix(name, "-"+tag)
 			}
 		}
 		if len(ss.Key) > 1024 {
@@ -746,7 +755,20 @@ func (s *pgStore) CompleteUpload(ctx context.Context, sessionID string, size int
 // ---- import ----
 
 func (s *pgStore) KnownKeys(ctx context.Context, bucketID string) (map[string]bool, error) {
-	return knownKeys(ctx, s.pool, bucketID)
+	keys, err := knownKeys(ctx, s.pool, bucketID)
+	if err != nil {
+		return nil, err
+	}
+	// Folder markers have no File row. Skip existing markers before applying
+	// the batch limit, or they can fill every retry and hide later objects.
+	paths, err := folderPaths(ctx, s.pool, bucketID)
+	if err != nil {
+		return nil, err
+	}
+	for p := range paths {
+		keys[p+"/"] = true
+	}
+	return keys, nil
 }
 
 func knownKeys(ctx context.Context, q querier, bucketID string) (map[string]bool, error) {

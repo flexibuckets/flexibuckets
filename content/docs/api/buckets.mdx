@@ -9,8 +9,13 @@ description: Manage S3 bucket connections.
 | POST | `/api/v2/buckets/verify` |
 | GET, PATCH, DELETE | `/api/v2/buckets/{id}` |
 | POST | `/api/v2/buckets/{id}/cors` |
+| POST | `/api/v2/buckets/{id}/import` |
 | GET | `/api/v2/buckets/{id}/usage` |
 
 A connection uses `bucket`, `endpoint`, `accessKey`, `secretKey` and optionally `region` and `provider`. The server encrypts credentials at rest. Disconnecting a bucket leaves its S3 objects intact.
+
+The create response includes `bucket.hasObjects` from the connection check. If true, offer to [sync existing files and folders](/docs/guides/adding-buckets/#sync-existing-files-and-folders). Connecting alone does not import them.
+
+With full access, send `POST /api/v2/buckets/{id}/import` to index existing objects. The response includes `importedFiles`, `importedFolders`, `importedBytes`, `skipped` and `truncated`. If `truncated` is true, repeat the request to continue. Stop automatic retries if a batch adds no files or folders. Each request skips known keys, so skipped counts can include earlier batches.
 
 Existing API-key integrations can use `GET /api/v1/buckets` and `GET /api/v1/buckets/{id}`.

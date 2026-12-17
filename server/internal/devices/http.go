@@ -56,6 +56,8 @@ func (h *Handler) Routes(m *http.ServeMux, session func(http.Handler) http.Handl
 	m.HandleFunc("DELETE /api/v2/device/me", h.device(h.forget))
 	m.HandleFunc("GET /api/v2/device/buckets", h.device(h.deviceBuckets))
 	m.HandleFunc("POST /api/v2/device/uploads", h.device(h.start))
+	// A separate route lets older servers fail closed instead of replacing a file.
+	m.HandleFunc("POST /api/v2/device/uploads/copy", h.device(h.startCopy))
 	m.HandleFunc("GET /api/v2/device/uploads/{id}", h.device(h.status))
 	m.HandleFunc("POST /api/v2/device/uploads/{id}/sign", h.device(h.sign))
 	m.HandleFunc("POST /api/v2/device/uploads/{id}/complete", h.device(h.complete))
@@ -64,6 +66,7 @@ func (h *Handler) Routes(m *http.ServeMux, session func(http.Handler) http.Handl
 	m.HandleFunc("GET /api/v2/device/browse/buckets", h.reader(h.browseBuckets))
 	m.HandleFunc("GET /api/v2/device/browse/buckets/{id}", h.reader(h.browseList))
 	m.HandleFunc("POST /api/v2/device/browse/files/{id}/download", h.reader(h.browseDownload))
+	m.HandleFunc("POST /api/v2/device/browse/files/{id}/preview", h.reader(h.browsePreview))
 }
 
 func randomToken(prefix string, n int) string {
@@ -545,6 +548,12 @@ func (h *Handler) deviceActor(r *http.Request, d Device) files.Actor {
 	return files.Actor{UserID: d.UserID, IP: auth.ClientIP(r, h.trustProxy), UserAgent: "FlexiBuckets " + d.Platform + " device " + d.ID}
 }
 func (h *Handler) start(w http.ResponseWriter, r *http.Request, d Device) {
+	h.startUpload(w, r, d, files.ConflictReplace)
+}
+func (h *Handler) startCopy(w http.ResponseWriter, r *http.Request, d Device) {
+	h.startUpload(w, r, d, files.ConflictRename)
+}
+func (h *Handler) startUpload(w http.ResponseWriter, r *http.Request, d Device, conflict files.Conflict) {
 	var in struct {
 		BucketID string `json:"bucketId"`
 		Path     string `json:"path"`
@@ -572,7 +581,10 @@ func (h *Handler) start(w http.ResponseWriter, r *http.Request, d Device) {
 		}
 		folder = &f.ID
 	}
-	u, err := h.files.StartUpload(r.Context(), act, in.BucketID, files.UploadInput{FolderID: folder, Name: name, Size: in.Size, Type: in.Type, OnConflict: files.ConflictReplace})
+	u, err := h.files.StartUpload(r.Context(), act, in.BucketID, files.UploadInput{
+		FolderID: folder, Name: name, Size: in.Size, Type: in.Type, OnConflict: conflict,
+		UniqueKey: conflict == files.ConflictRename,
+	})
 	if err != nil {
 		h.fileError(w, err)
 		return
