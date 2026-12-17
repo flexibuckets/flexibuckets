@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Alert, FlatList, Text, View } from "react-native";
+import { Alert, FlatList, View } from "react-native";
+import { Text } from "../src/features/text";
 import { Destination } from "../src/features/destination";
 import { useQueue } from "../src/features/queue-context";
 import { Badge, Button, Empty, IconButton, More, Panel, Screen, usePage } from "../src/features/ui";
@@ -23,9 +24,9 @@ export default function Backups() {
         const scanning = queue?.scanning.has(m.id);
         return <Panel>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <Badge icon="folder" color={t.amber} />
+            <Badge icon="folder" tint={4} />
             <View style={{ flex: 1, gap: 4 }}>
-              <Text style={{ fontSize: 17, fontWeight: "700", color: t.text }}>{m.name}</Text>
+              <Text style={{ fontSize: 16, fontWeight: "700", color: t.text }}>{m.name}</Text>
               <Text style={{ color: t.text2 }}>To {m.bucketName}/{m.folder}</Text>
             </View>
             <IconButton label="Remove backup" icon="trash-2" onPress={() =>

@@ -1,7 +1,10 @@
 import * as Device from "expo-device";
 import { Link, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "../src/features/text";
+import Feather from "@expo/vector-icons/Feather";
+import { card, font, radius, studio } from "../src/theme";
 import { ApiError, createClient } from "../src/api/client";
 import { checkServerAddress } from "../src/domain/address";
 import { useSession } from "../src/features/session-context";
@@ -63,25 +66,33 @@ export default function Connect() {
     }
   }
 
-  const input = [styles.input, { color: t.text, borderColor: t.line, backgroundColor: t.card }];
+  const input = [styles.input, { color: t.text, borderColor: t.line, backgroundColor: t.bg }];
   const label = [styles.label, { color: t.text2 }];
   const primary = [styles.button, { backgroundColor: t.accent, opacity: busy ? 0.6 : 1 }];
+  const dark = t === studio;
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.bg }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <View style={{ padding: 22, backgroundColor: t.ink, borderRadius: 24, gap: 14, marginBottom: 10 }}>
-          <Image source={require("../assets/favicon.png")} style={{ width: 42, height: 42 }} />
-          <Text style={styles.title}>Connect to FlexiBuckets</Text>
-          <Text style={{ color: "#DCE5F7", lineHeight: 20 }}>Open Settings → Devices on the web. Scan the QR code or enter your pairing details below.</Text>
+        {/* Laid out like the web sign-in page: the logo above a card with a serif heading. */}
+        <Image source={dark ? require("../assets/logo-dark.png") : require("../assets/logo.png")}
+          accessibilityLabel="FlexiBuckets" resizeMode="contain" style={{ height: 44, width: 113, alignSelf: "center", marginBottom: 18 }} />
+        <View style={{ ...card(t), padding: 22, gap: 8 }}>
+        <Text style={[styles.title, { color: t.text }]}>Connect your phone</Text>
+        <Text style={{ color: t.text2, fontSize: 14, lineHeight: 20 }}>On the web, open Settings → Devices and generate a pairing code with Full app access on. Then scan its QR code, or enter the details below.</Text>
           <Link href="/scan" asChild>
-            <Pressable style={StyleSheet.flatten([styles.button, { backgroundColor: "#FFFFFF" }])}>
-              <Text style={{ color: t.ink, fontWeight: "700" }}>Scan QR code</Text>
+            <Pressable style={StyleSheet.flatten([styles.button, { backgroundColor: t.accent, flexDirection: "row", gap: 8, justifyContent: "center" }])}>
+              <Feather name="camera" size={17} color={t.onAccent} />
+              <Text style={{ color: t.onAccent, fontWeight: "700" }}>Scan QR code</Text>
             </Pressable>
           </Link>
-        </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginVertical: 10 }}>
+            <View style={{ flex: 1, height: 1, backgroundColor: t.line }} />
+            <Text style={{ color: t.muted, fontSize: 13 }}>or enter the code</Text>
+            <View style={{ flex: 1, height: 1, backgroundColor: t.line }} />
+          </View>
         {notice ? (
-          <Pressable onPress={clearNotice} style={[styles.banner, { backgroundColor: t.card, borderColor: t.line }]}>
+          <Pressable onPress={clearNotice} style={[styles.banner, { backgroundColor: t.t1b, borderColor: t.t1b }]}>
             <Text style={{ color: t.text }}>{notice}</Text>
           </Pressable>
         ) : null}
@@ -124,24 +135,25 @@ export default function Connect() {
               FlexiBuckets {confirmed.version} at {confirmed.host}
             </Text>
             <Pressable style={primary} onPress={onPair} disabled={busy}>
-              <Text style={{ color: t.onAccent, fontWeight: "600" }}>Pair</Text>
+              <Text style={{ color: t.onAccent, fontWeight: "700" }}>Pair</Text>
             </Pressable>
           </View>
         ) : (
           <Pressable style={primary} onPress={onContinue} disabled={busy}>
-            <Text style={{ color: t.onAccent, fontWeight: "600" }}>Continue</Text>
+            <Text style={{ color: t.onAccent, fontWeight: "700" }}>Continue</Text>
           </Pressable>
         )}
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 22, gap: 8, paddingTop: 52, paddingBottom: 60 },
-  title: { fontSize: 25, fontWeight: "800", letterSpacing: -.9, color: "#FFFFFF" },
-  label: { fontSize: 14, fontWeight: "600", marginTop: 8 },
-  input: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
-  button: { alignItems: "center", paddingVertical: 14, borderRadius: 14, marginTop: 8 },
-  banner: { borderWidth: 1, borderRadius: 10, padding: 12 },
+  body: { padding: 20, gap: 8, paddingTop: 56, paddingBottom: 60 },
+  title: { fontSize: 28, fontFamily: font.serif },
+  label: { fontSize: 14, fontWeight: "700", marginTop: 8 },
+  input: { borderWidth: 1, borderRadius: radius.field, paddingHorizontal: 14, paddingVertical: 11, fontSize: 15 },
+  button: { alignItems: "center", minHeight: 44, justifyContent: "center", borderRadius: radius.field, marginTop: 8 },
+  banner: { borderWidth: 1, borderRadius: radius.ctl, padding: 12 },
 });

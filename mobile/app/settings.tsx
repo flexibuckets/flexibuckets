@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { ActivityIndicator, Alert, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Alert, ScrollView, View } from "react-native";
+import { Text } from "../src/features/text";
 import { Button, Panel, Screen } from "../src/features/ui";
 import { revokeOnServer } from "../src/features/disconnect";
 import { QueryError } from "../src/features/query-error";

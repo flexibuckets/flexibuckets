@@ -1,0 +1,62 @@
+name: Android app build
+
+# Builds an installable APK for every pull request. The APK carries its own JavaScript bundle,
+# so it runs without a Metro dev server. It is signed with the debug key: fine for testing,
+# not for the Play Store.
+on:
+  pull_request:
+    branches: [main, "v2/**"]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.16"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Install and test
+        working-directory: mobile
+        run: |
+          bun install --frozen-lockfile
+          bunx tsc --noEmit
+          bunx jest --ci
+      - name: Generate the Android project
+        working-directory: mobile
+        run: bunx expo prebuild --platform android --no-install
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build the release APK
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Name the APK after the commit
+        id: apk
+        run: |
+          name="flexibuckets-android-${GITHUB_SHA::7}.apk"
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flexibuckets-android
+          path: ${{ steps.apk.outputs.name }}
+          retention-days: 14

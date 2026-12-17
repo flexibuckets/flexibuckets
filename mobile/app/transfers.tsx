@@ -1,7 +1,8 @@
 import { File } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { useState } from "react";
-import { Alert, FlatList, Text, View } from "react-native";
+import { Alert, FlatList, View } from "react-native";
+import { Text } from "../src/features/text";
 import { formatSize } from "../src/domain/format";
 import { Destination } from "../src/features/destination";
 import type { Job, TransferQueue } from "../src/features/queue";
@@ -21,9 +22,9 @@ function TransferCard({ job, queue }: { job: Job; queue: TransferQueue }) {
     : job.state === "paused" ? "Paused" : "Failed";
   return <Panel>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-      <Badge icon={job.remote ? "download" : job.mapping ? "cloud" : "upload"} color={job.remote ? t.blue : t.violet} />
+      <Badge icon={job.remote ? "download" : job.mapping ? "cloud" : "upload"} tint={job.remote ? 3 : job.mapping ? 2 : 1} />
       <View style={{ flex: 1, gap: 4 }}>
-        <Text style={{ color: t.text, fontWeight: "700", fontSize: 16 }} numberOfLines={2}>{job.name}</Text>
+        <Text style={{ color: t.text, fontWeight: "700", fontSize: 15 }} numberOfLines={2}>{job.name}</Text>
         <Text style={{ color: t.muted, fontSize: 13 }}>{job.remote ? "Download" : job.mapping ? "Folder backup" : "Upload"} · {formatSize(job.size)}</Text>
       </View>
     </View>
@@ -32,7 +33,7 @@ function TransferCard({ job, queue }: { job: Job; queue: TransferQueue }) {
     </View>}
     {!!job.error && <Text style={{ color: t.danger }}>{job.error}</Text>}
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-      <Text style={{ color: complete ? t.green : t.text2, fontWeight: "600", flexGrow: 1 }}>{status}</Text>
+      <Text style={{ color: complete ? t.t2 : t.text2, fontWeight: "600", flexGrow: 1 }}>{status}</Text>
       {local && <Button label="Open or share" icon="share" secondary onPress={() =>
         void Sharing.shareAsync(job.local!, { mimeType: job.type || undefined }).catch(() => Alert.alert("Couldn’t share this file"))} />}
       {!complete && !blocked && (job.state === "error" || job.state === "paused"

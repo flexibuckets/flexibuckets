@@ -1,10 +1,11 @@
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "./text";
 import { ApiError } from "../api/client";
 import { useTheme } from "./use-theme";
 
 export const READ_OFF_ERROR = "Reading is turned off for this device";
 export const READ_OFF_COPY =
-  'Browsing is off for this device. Turn on "Allow browsing from this device" in Settings → Devices on the web.';
+  'Full app access is off for this device. Turn on "Full app access" for it in Settings → Devices on the web, then tap Retry.';
 
 export function isReadOff(e: unknown): boolean {
   return e instanceof ApiError && e.status === 403 && e.message === READ_OFF_ERROR;
