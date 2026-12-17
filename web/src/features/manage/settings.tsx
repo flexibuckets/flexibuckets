@@ -167,10 +167,12 @@ function Health() {
     {release && <p>{release.updateAvailable ? `Version ${release.latestVersion} is available.` : `Current version ${release.currentVersion}.`} {release.howToUpdate}</p>}</Panel></>;
 }
 
+const sectionNames: Record<string, string> = { profile: "Profile", devices: "Devices", "api-keys": "API keys", webhooks: "Webhooks", instance: "Instance", email: "Email", backups: "Backups", health: "Health" };
+
 export function SettingsPage({ section = "profile" }: { section?: string }) {
   const user = useQuery({ queryKey: queryKeys.me, queryFn: me });
   const sections = ["profile", "devices", "api-keys", "webhooks", ...(user.data?.isAdmin ? ["instance", "email", "backups", "health"] : [])];
-  return <Page title="Settings"><nav aria-label="Settings" className="flex flex-wrap gap-3">{sections.map((s) => <a key={s} href={`/settings/${s}`} aria-current={s === section ? "page" : undefined} className="rounded-ctl border border-line px-3 py-2 text-sm text-accent">{s.replace("-", " ")}</a>)}</nav>
+  return <Page title="Settings"><nav aria-label="Settings" className="-mb-px flex gap-1 overflow-x-auto border-b border-line">{sections.map((s) => <a key={s} href={`/settings/${s}`} aria-current={s === section ? "page" : undefined} className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold ${s === section ? "border-accent text-text" : "border-transparent text-muted hover:text-text"}`}>{sectionNames[s]}</a>)}</nav>
     {section === "profile" && <Profile />}{section === "devices" && <DevicesPage />}{section === "api-keys" && <Keys />}{section === "webhooks" && <Webhooks />}
     {user.data?.isAdmin && <>{section === "instance" && <Instance />}{section === "email" && <EmailSettings />}{section === "backups" && <Backups />}{section === "health" && <Health />}</>}
     {!sections.includes(section) && <p role="alert">This settings page is unavailable.</p>}
