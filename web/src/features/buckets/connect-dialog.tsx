@@ -37,21 +37,25 @@ function toInput(v: BucketFormValues): BucketInput {
   return input;
 }
 
-type Props = { open: boolean; onOpenChange: (open: boolean) => void };
+type Props = { open: boolean; onOpenChange: (open: boolean) => void; onSync: (bucket: Bucket) => void };
 
-export function ConnectBucketDialog({ open, onOpenChange }: Props) {
+export function ConnectBucketDialog({ open, onOpenChange, onSync }: Props) {
   const [locked, setLocked] = useState(false);
   return (
     <Dialog open={open} onOpenChange={(next) => { if (next || !locked) onOpenChange(next); }}>
       <DialogContent aria-describedby={undefined}>
         {/* Mounted only while open, so every opening starts with an empty form. */}
-        <ConnectBody onLock={setLocked} onDone={() => { setLocked(false); onOpenChange(false); }} />
+        <ConnectBody onLock={setLocked} onDone={(bucket) => {
+          setLocked(false);
+          if (bucket.hasObjects) onSync(bucket);
+          else onOpenChange(false);
+        }} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function ConnectBody({ onDone, onLock }: { onDone: () => void; onLock: (locked: boolean) => void }) {
+function ConnectBody({ onDone, onLock }: { onDone: (bucket: Bucket) => void; onLock: (locked: boolean) => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [values, setValues] = useState<BucketFormValues>(emptyBucketForm);
@@ -90,7 +94,7 @@ function ConnectBody({ onDone, onLock }: { onDone: () => void; onLock: (locked: 
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats });
       await queryClient.invalidateQueries({ queryKey: queryKeys.buckets });
       await navigate({ to: "/b/$bucketId", params: { bucketId: bucket.id } });
-      if (cors.applied) onDone();
+      if (cors.applied) onDone(bucket);
       else { needsAttention = true; setNeedsCors({ bucket, cors }); }
     } catch (e) {
       setError(message(e));
@@ -100,7 +104,7 @@ function ConnectBody({ onDone, onLock }: { onDone: () => void; onLock: (locked: 
     }
   }
 
-  if (needsCors) return <CorsStep {...needsCors} onDone={onDone} />;
+  if (needsCors) return <CorsStep {...needsCors} onDone={() => onDone(needsCors.bucket)} />;
 
   return (
     <form

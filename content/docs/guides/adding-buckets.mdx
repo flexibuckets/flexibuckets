@@ -7,6 +7,17 @@ Select **Connect bucket** in the sidebar. Choose your provider or the generic S3
 
 Use **Check connection** to verify access before selecting **Connect**. The app configures CORS for the instance origin where the provider supports it. If automatic configuration fails, follow the instructions shown in the connection dialog.
 
+## Sync existing files and folders
+
+When you connect a bucket that already contains objects, FlexiBuckets asks whether to add them. If you see upload setup instructions first, finish that step to reach the sync prompt.
+
+- Choose **Sync bucket** to add the existing files and folders to FlexiBuckets. The app records their metadata and builds folders from object paths. For example, `photos/2026/trip.jpg` appears as `trip.jpg` inside **photos → 2026**. The original objects stay in place.
+- Choose **Not now** to leave those objects out of the app. The bucket stays connected. You can still upload new files through FlexiBuckets.
+
+To sync later, open the **…** menu beside a bucket you own in the sidebar and select **Sync bucket**. Use this after adding files directly through your storage provider. Each sync adds missing entries and skips known keys. It runs on demand and doesn't mirror external edits or deletions.
+
+Large imports run in batches. If you stop a sync or the connection drops, completed batches stay in the app. Run **Sync bucket** again to pick up the remaining items.
+
 ## Troubleshooting
 
 Check that the endpoint and region match the bucket, the credentials are valid, and the server can reach the S3 endpoint. Browsers also need network access to the endpoint for file transfers. Grant the permissions needed for listing and the file operations you plan to use.

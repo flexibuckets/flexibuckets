@@ -59,6 +59,15 @@ func (h *Handler) browseDownload(w http.ResponseWriter, r *http.Request, d Devic
 	httpx.JSON(w, http.StatusOK, out)
 }
 
+func (h *Handler) browsePreview(w http.ResponseWriter, r *http.Request, d Device) {
+	out, err := h.files.PreviewURL(r.Context(), h.deviceActor(r, d), r.PathValue("id"))
+	if err != nil {
+		h.readError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, out)
+}
+
 // readError maps browse failures to read wording; fileError's upload and write
 // copy would reach the phone as-is.
 func (h *Handler) readError(w http.ResponseWriter, err error) {

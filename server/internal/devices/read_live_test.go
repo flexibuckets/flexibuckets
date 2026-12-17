@@ -325,7 +325,7 @@ func TestDeviceBrowseLive(t *testing.T) {
 	}
 
 	t.Run("old device without grant", func(t *testing.T) {
-		for _, c := range [][2]string{{"GET", base + "/buckets"}, {"GET", base + "/buckets/" + owner.BucketID}, {"POST", base + "/files/" + a.ID + "/download"}} {
+		for _, c := range [][2]string{{"GET", base + "/buckets"}, {"GET", base + "/buckets/" + owner.BucketID}, {"POST", base + "/files/" + a.ID + "/download"}, {"POST", base + "/files/" + a.ID + "/preview"}} {
 			got := string(request(c[0], c[1], nil, tok, "", 403))
 			if got != `{"error":"`+copy403+`"}`+"\n" {
 				t.Fatalf("%s %s: %s", c[0], c[1], got)
@@ -379,6 +379,39 @@ func TestDeviceBrowseLive(t *testing.T) {
 		second := list(owner.BucketID, "?limit=2&cursor="+first.Next, 200)
 		if len(second.Files) != 1 || second.Next != "" {
 			t.Fatalf("second page: %+v", second)
+		}
+	})
+	t.Run("preview and copy never replace the original", func(t *testing.T) {
+		request("POST", base+"/files/"+a.ID+"/preview", nil, tok, "", 200)
+		request("POST", base+"/files/"+secretID+"/preview", nil, tok, "", 404)
+		var previews, downloads int
+		for i := 0; i < 50 && previews == 0; i++ {
+			time.Sleep(50 * time.Millisecond)
+			if err := owner.Pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE "action"='FILE_PREVIEW'),
+				count(*) FILTER (WHERE "action"='FILE_DOWNLOAD') FROM "AuditLog" WHERE "userAgent" LIKE $1`,
+				"%device "+paired.ID).Scan(&previews, &downloads); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if previews != 1 || downloads != 0 {
+			t.Fatalf("preview audit: %d previews, %d downloads", previews, downloads)
+		}
+		var up struct{ Upload files.Upload }
+		for _, name := range []string{"a.txt", "fresh.txt"} {
+			data := request("POST", "/api/v2/device/uploads/copy", map[string]any{
+				"bucketId": owner.BucketID, "path": "docs/" + name, "size": 1, "type": "text/plain",
+			}, tok, "", 201)
+			if err := json.Unmarshal(data, &up); err != nil {
+				t.Fatal(err)
+			}
+			u := up.Upload
+			if u.Replace || u.FileID == a.ID || !strings.HasPrefix(u.Key, "docs/") || !strings.Contains(u.Key, u.FileID) {
+				t.Fatal("copy did not reserve a fresh object in the selected folder")
+			}
+			if name == "a.txt" && u.Name != "a (1).txt" {
+				t.Fatalf("copy name = %q", u.Name)
+			}
+			request("DELETE", "/api/v2/device/uploads/"+u.ID, nil, tok, "", 204)
 		}
 	})
 	t.Run("download", func(t *testing.T) {

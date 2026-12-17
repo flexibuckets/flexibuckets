@@ -160,25 +160,28 @@ func Explain(err error, bucket string) *Error {
 	return &Error{"provider_error", "The storage provider returned an error. Check the bucket configuration and permissions.", err}
 }
 
-// Verify checks that the keys can list the bucket. It only touches the one
-// bucket, so keys scoped to a single bucket (e.g. R2 bucket tokens) pass,
+// Verify checks list access and reports whether the bucket contains objects.
+// It only touches that bucket, so scoped keys (e.g. R2 bucket tokens) pass,
 // unlike v1's ListBuckets check. It lists one object rather than using
 // HeadBucket: HEAD responses have no body, so every key problem would come
 // back as a bare 403 instead of InvalidAccessKeyId, SignatureDoesNotMatch...
-func Verify(ctx context.Context, c Conn) error {
+func Verify(ctx context.Context, c Conn) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	cl, err := Client(c, 1)
 	if err != nil {
-		return &Error{"bad_endpoint", "The endpoint is not valid.", err}
+		return false, &Error{"bad_endpoint", "The endpoint is not valid.", err}
 	}
-	for obj := range cl.ListObjects(ctx, c.Bucket, minio.ListObjectsOptions{MaxKeys: 1}) {
+	for obj := range cl.ListObjects(ctx, c.Bucket, minio.ListObjectsOptions{MaxKeys: 1, Recursive: true}) {
 		if obj.Err != nil {
-			return Explain(obj.Err, c.Bucket)
+			return false, Explain(obj.Err, c.Bucket)
 		}
-		break
+		return true, nil
 	}
-	return nil
+	if err := ctx.Err(); err != nil {
+		return false, Explain(err, c.Bucket)
+	}
+	return false, nil
 }
 
 // Usage is a live count of the objects in a bucket.

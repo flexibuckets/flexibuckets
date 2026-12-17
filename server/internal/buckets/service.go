@@ -28,7 +28,7 @@ func (e *ValidationError) Error() string { return e.Msg }
 
 // S3 is the provider access the service needs; tests swap in a fake.
 type S3 interface {
-	Verify(ctx context.Context, c s3x.Conn) error
+	Verify(ctx context.Context, c s3x.Conn) (hasObjects bool, err error)
 	Usage(ctx context.Context, c s3x.Conn) (s3x.Usage, error)
 	SetCORS(ctx context.Context, c s3x.Conn, origins []string) error
 }
@@ -41,7 +41,7 @@ type corsMerger interface {
 
 type liveS3 struct{}
 
-func (liveS3) Verify(ctx context.Context, c s3x.Conn) error { return s3x.Verify(ctx, c) }
+func (liveS3) Verify(ctx context.Context, c s3x.Conn) (bool, error) { return s3x.Verify(ctx, c) }
 func (liveS3) Usage(ctx context.Context, c s3x.Conn) (s3x.Usage, error) {
 	return s3x.MeasureUsage(ctx, c, 100_000, 20*time.Second)
 }
@@ -126,6 +126,7 @@ type View struct {
 	Region        string    `json:"region"`
 	Provider      string    `json:"provider,omitempty"`
 	AccessKeyHint string    `json:"accessKeyHint"`
+	HasObjects    *bool     `json:"hasObjects,omitempty"` // Only known when connecting.
 	Access        Access    `json:"access"`
 	Team          *TeamRef  `json:"team"`
 	CreatedAt     time.Time `json:"createdAt"`
@@ -289,7 +290,8 @@ func (s *Service) Verify(ctx context.Context, in Input) error {
 	if err != nil {
 		return err
 	}
-	return s.s3.Verify(ctx, in.conn())
+	_, err = s.s3.Verify(ctx, in.conn())
+	return err
 }
 
 // Create verifies and stores a new connection owned by the actor.
@@ -305,7 +307,8 @@ func (s *Service) Create(ctx context.Context, act Actor, in Input) (View, CORSRe
 	if n >= s.limit {
 		return View{}, CORSResult{}, ErrLimit
 	}
-	if err := s.s3.Verify(ctx, in.conn()); err != nil {
+	hasObjects, err := s.s3.Verify(ctx, in.conn())
+	if err != nil {
 		return View{}, CORSResult{}, err
 	}
 	c := Credential{ID: ids.New(), UserID: act.UserID, Bucket: in.Bucket, Region: in.Region, Provider: in.Provider, Endpoint: in.Endpoint}
@@ -332,7 +335,9 @@ func (s *Service) Create(ctx context.Context, act Actor, in Input) (View, CORSRe
 		}
 	}
 	owner := Access{Role: "owner", Permission: FullAccess}
-	return s.view(Row{Credential: c}, owner), cors, nil
+	v := s.view(Row{Credential: c}, owner)
+	v.HasObjects = &hasObjects
+	return v, cors, nil
 }
 
 func (s *Service) seal(c *Credential, accessKey, secretKey string) error {
@@ -383,7 +388,7 @@ func (s *Service) Update(ctx context.Context, act Actor, id string, p Patch) (Vi
 	if in, err = in.normalise(); err != nil {
 		return View{}, err
 	}
-	if err := s.s3.Verify(ctx, in.conn()); err != nil {
+	if _, err := s.s3.Verify(ctx, in.conn()); err != nil {
 		return View{}, err
 	}
 	c := r.Credential

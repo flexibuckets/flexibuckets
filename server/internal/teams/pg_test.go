@@ -27,7 +27,7 @@ var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
 
 type okBuckets struct{}
 
-func (okBuckets) Verify(context.Context, s3x.Conn) error             { return nil }
+func (okBuckets) Verify(context.Context, s3x.Conn) (bool, error)     { return false, nil }
 func (okBuckets) Usage(context.Context, s3x.Conn) (s3x.Usage, error) { return s3x.Usage{}, nil }
 func (okBuckets) SetCORS(context.Context, s3x.Conn, []string) error  { return nil }
 
