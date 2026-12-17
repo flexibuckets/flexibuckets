@@ -28,7 +28,7 @@ jest.mock("expo-file-system", () => {
   return { Directory, File, Paths: { cache: new Directory("file:///cache") } };
 });
 
-import { StorageUnreachable, cleanDownloads, downloadFile } from "../src/features/download";
+import { StorageRefused, StorageUnreachable, cleanDownloads, downloadErrorCopy, downloadFile } from "../src/features/download";
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -72,6 +72,36 @@ describe("downloadFile", () => {
     mockDownload.mockRejectedValue(new Error("java.net.ConnectException: failed to connect"));
     await expect(downloadFile("https://s3.example.com/x", "a.txt", () => {})).rejects.toBeInstanceOf(
       StorageUnreachable,
+    );
+  });
+
+  it("turns an HTTP error from storage into StorageRefused with its status", async () => {
+    mockDownload.mockRejectedValue(
+      new Error("Unable to download a file: response has status: 403 https://s3.example.com/x?X-Amz-Signature=abc"),
+    );
+    const err = await downloadFile("https://s3.example.com/x", "a.txt", () => {}).catch((e) => e);
+    expect(err).toBeInstanceOf(StorageRefused);
+    expect(err.status).toBe(403);
+    expect(err.message).not.toContain("Signature");
+  });
+
+  it("keeps a missing file apart from an unreachable store", async () => {
+    mockDownload.mockRejectedValue(new Error("Unable to download a file: response has status: 404"));
+    const err = await downloadFile("https://s3.example.com/x", "a.txt", () => {}).catch((e) => e);
+    expect(err).toBeInstanceOf(StorageRefused);
+    expect(err.status).toBe(404);
+  });
+});
+
+describe("downloadErrorCopy", () => {
+  it("explains each failure", () => {
+    expect(downloadErrorCopy(new StorageRefused(403), "s3.example.com")).toBe(
+      "Storage refused the download. The link may have expired, so try again.",
+    );
+    expect(downloadErrorCopy(new StorageRefused(404), "")).toBe("This file is missing from the bucket's storage");
+    expect(downloadErrorCopy(new StorageRefused(500), "")).toBe("Storage returned an error (HTTP 500). Try again.");
+    expect(downloadErrorCopy(new StorageUnreachable(), "s3.example.com")).toBe(
+      "Can't reach this bucket's storage from this phone (s3.example.com)",
     );
   });
 });
