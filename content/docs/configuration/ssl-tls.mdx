@@ -3,6 +3,59 @@ title: SSL / TLS
 description: Configure HTTPS for a FlexiBuckets instance.
 ---
 
-The server Compose file includes Traefik with Let's Encrypt. Point your domain to the server, open ports 80 and 443, and set `DOMAIN`, `ACME_EMAIL` and `PUBLIC_URL=https://files.example.com`. Persist the Traefik configuration and certificate storage.
+The [server installer](/docs/installation/docker/) configures Traefik to request a Let's Encrypt certificate for your hostname. Keep TCP port 80 open for [HTTP-01 validation](https://letsencrypt.org/docs/challenge-types/#http-01-challenge) and renewals, and 443 for HTTPS. For manual Compose deployments, set `DOMAIN=files.example.com`, `PUBLIC_URL=https://files.example.com` and a valid `ACME_EMAIL`. Preserve Traefik's configuration and certificate storage across updates.
 
-Local installations can use an external reverse proxy. See [Reverse Proxy](/docs/configuration/reverse-proxy/). Check Traefik logs if certificate issuance fails.
+Local installations can use an external [reverse proxy](/docs/configuration/reverse-proxy/).
+
+## Troubleshoot HTTPS
+
+If the browser reports `NET::ERR_CERT_AUTHORITY_INVALID`, leave certificate checks and HSTS enabled. Wait for a trusted certificate before entering credentials. Replace `files.example.com` below with your hostname.
+
+### Check what the server presents
+
+Run these commands from outside the server's network.
+
+```bash
+curl -I http://files.example.com
+openssl s_client -connect files.example.com:443 -servername files.example.com </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates
+```
+
+- **HTTP times out** — Check [DNS, security groups and firewall rules](/docs/installation/docker/#check-dns-and-inbound-access). Let's Encrypt must reach Traefik on port 80.
+- **HTTP redirects to HTTPS** — This is expected. A redirect alone doesn't confirm certificate issuance.
+- **The subject is `TRAEFIK DEFAULT CERT`** — You reached Traefik, but it has [no matching certificate](https://doc.traefik.io/traefik/reference/routing-configuration/http/tls/tls-certificates/) for that hostname. Check the logs below.
+
+### Find the cause on the server
+
+For an installation made with `install.sh`, run the following on the server.
+
+```bash
+cd /opt/flexibuckets
+sudo docker compose ps
+sudo grep -E '^(DOMAIN|PUBLIC_URL)=' .env
+sudo docker compose logs --tail=100 traefik
+```
+
+Check that `DOMAIN` is the exact hostname and `PUBLIC_URL` is its full HTTPS URL. Look for `ACME` or `Unable to obtain ACME certificate` in the logs. Keep the full `.env` and `/etc/traefik/acme/acme.json` private.
+
+| Log message | What to check |
+| --- | --- |
+| DNS error or `NXDOMAIN` | Check the spelling and wait for public DNS to resolve to this server. |
+| `Timeout during connect (likely firewall problem)` or connection refused while fetching `/.well-known/acme-challenge/...` | Let's Encrypt couldn't reach port 80. Check the inbound HTTP rule and server firewall for every published IPv4 and IPv6 address. |
+| Invalid contact email | Correct `ACME_EMAIL` in `.env`. |
+| Rate limit | Wait until the retry time in the error before trying again. |
+
+### Retry after fixing the cause
+
+If you opened port 80 after installation, the first certificate request may have timed out even if HTTP now redirects to HTTPS. Once DNS and port 80 are working, restart Traefik once from `/opt/flexibuckets`.
+
+```bash
+since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+sudo docker compose restart traefik
+sudo docker compose logs --since="$since" traefik
+```
+
+If you edited `.env`, use `sudo docker compose up -d` instead so Compose applies the changes. Keep the existing installation and certificate storage intact.
+
+`docker compose logs -f traefik` also shows earlier entries. If the same error appears with the same timestamp, you're seeing the original attempt again. The `--since` filter above limits output to the retry window.
+
+Allow a minute for issuance, then run `curl -I https://files.example.com`. Once it returns an HTTP response without a TLS error, reload the site in your browser.
