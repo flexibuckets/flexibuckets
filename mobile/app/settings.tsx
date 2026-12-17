@@ -3,6 +3,7 @@ import { Stack, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { ActivityIndicator, Alert, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { revokeOnServer } from "../src/features/disconnect";
 import { QueryError } from "../src/features/query-error";
 import { useSession } from "../src/features/session-context";
 import { useTheme } from "../src/features/use-theme";
@@ -25,12 +26,19 @@ export default function Settings() {
         text: "Disconnect",
         style: "destructive",
         onPress: async () => {
-          try {
-            await client?.forget();
-          } catch (e) {
-            if (guard(e)) return;
+          const result = await revokeOnServer(() => client!.forget());
+          if (result === "revoked") {
+            await signOut();
+            return;
           }
-          await signOut();
+          Alert.alert(
+            "Couldn't reach the server",
+            "This phone's access is still active on the server. Revoke the phone from Settings → Devices on the web.",
+            [
+              { text: "Cancel", style: "cancel" },
+              { text: "Disconnect anyway", style: "destructive", onPress: () => void signOut() },
+            ],
+          );
         },
       },
     ]);
