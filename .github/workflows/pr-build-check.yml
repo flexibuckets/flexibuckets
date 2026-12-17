@@ -44,6 +44,12 @@ jobs:
           bun install --frozen-lockfile
           bun run build
           bun run test
+      - name: Test the mobile app
+        working-directory: mobile
+        run: |
+          bun install --frozen-lockfile
+          bunx tsc --noEmit
+          bunx jest --ci
       - name: Test Go
         working-directory: server
         run: go test ./...
