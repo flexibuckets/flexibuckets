@@ -468,3 +468,42 @@ func TestDeviceBrowseLive(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// A pairing code can carry full app access, so the phone can browse as soon as it pairs.
+func TestPairingWithFullAccessLive(t *testing.T) {
+	_, owner, request := liveEnv(t)
+	ctx := context.Background()
+	pairAs := func(body any) (id, token string) {
+		var pairing struct{ Code string }
+		_ = json.Unmarshal(request("POST", "/api/v2/devices/pairings", body, "", owner.Session, 201), &pairing)
+		var paired struct{ ID, Token string }
+		_ = json.Unmarshal(request("POST", "/api/v2/device/pair", map[string]string{"code": pairing.Code, "name": "Pixel", "platform": "android"}, "", "", 201), &paired)
+		return paired.ID, paired.Token
+	}
+	canRead := func(token string) bool {
+		var m struct{ CanRead bool }
+		_ = json.Unmarshal(request("GET", "/api/v2/device/me", nil, token, "", 200), &m)
+		return m.CanRead
+	}
+	full, fullToken := pairAs(map[string]any{"canRead": true})
+	if !canRead(fullToken) {
+		t.Fatal("full app access not granted at pairing")
+	}
+	request("GET", "/api/v2/device/browse/buckets", nil, fullToken, "", 200)
+	if _, token := pairAs(map[string]any{"canRead": false}); canRead(token) {
+		t.Fatal("canRead false still granted access")
+	}
+	if _, token := pairAs(nil); canRead(token) {
+		t.Fatal("a code without a choice must stay upload-only")
+	}
+	var grants int
+	for i := 0; i < 50 && grants == 0; i++ {
+		time.Sleep(50 * time.Millisecond)
+		if err := owner.Pool.QueryRow(ctx, `SELECT count(*) FROM "AuditLog" WHERE "action"='DEVICE_READ_GRANT' AND "resourceId"=$1`, full).Scan(&grants); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if grants != 1 {
+		t.Fatalf("read grant audit rows = %d", grants)
+	}
+}

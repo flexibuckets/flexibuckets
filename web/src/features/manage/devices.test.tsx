@@ -37,10 +37,10 @@ describe("pairLink", () => {
 });
 
 describe("DevicesPage", () => {
-  it("toggles browsing for an owned device", async () => {
+  it("toggles full app access for an owned device", async () => {
     const fetchMock = mockApi([device()]);
     renderPage();
-    const box = await screen.findByRole("checkbox", { name: "Allow browsing from this device" });
+    const box = await screen.findByRole("checkbox", { name: /Full app access for Pixel/ });
     expect(box).not.toBeChecked();
     fireEvent.click(box);
     await waitFor(() => {
@@ -58,5 +58,20 @@ describe("DevicesPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Generate pairing code" }));
     expect(await screen.findByRole("img", { name: "Pairing QR code" })).toBeInTheDocument();
     expect(screen.getByText(window.location.origin)).toBeInTheDocument();
+  });
+
+  it("asks for full app access before generating, on by default", async () => {
+    const fetchMock = mockApi([]);
+    renderPage();
+    const box = await screen.findByRole("checkbox", { name: /Full app access/ });
+    expect(box).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Generate pairing code" }));
+    await screen.findByRole("img", { name: "Pairing QR code" });
+    const pairing = () => fetchMock.mock.calls.filter(([u, i]) => String(u).endsWith("/devices/pairings") && i?.method === "POST");
+    expect(JSON.parse(String(pairing()[0][1]!.body))).toEqual({ canRead: true });
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole("button", { name: "Generate pairing code" }));
+    await waitFor(() => expect(pairing()).toHaveLength(2));
+    expect(JSON.parse(String(pairing()[1][1]!.body))).toEqual({ canRead: false });
   });
 });
