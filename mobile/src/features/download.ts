@@ -8,6 +8,26 @@ export class StorageUnreachable extends Error {
   }
 }
 
+/** Storage answered the signed URL with an HTTP error. Only the status is kept. */
+export class StorageRefused extends Error {
+  status: number;
+  constructor(status: number) {
+    super(`Storage answered with HTTP ${status}`);
+    this.name = "StorageRefused";
+    this.status = status;
+  }
+}
+
+/** What to tell the person when a download fails. */
+export function downloadErrorCopy(e: StorageUnreachable | StorageRefused, host: string): string {
+  if (e instanceof StorageRefused) {
+    if (e.status === 403) return "Storage refused the download. The link may have expired, so try again.";
+    if (e.status === 404) return "This file is missing from the bucket's storage";
+    return `Storage returned an error (HTTP ${e.status}). Try again.`;
+  }
+  return `Can't reach this bucket's storage from this phone${host ? ` (${host})` : ""}`;
+}
+
 function downloadsDir(): Directory {
   return new Directory(Paths.cache, "downloads");
 }
@@ -54,8 +74,9 @@ export async function downloadFile(
       onProgress: (p) => onProgress(p.bytesWritten, p.totalBytes),
     });
     return { uri: file.uri };
-  } catch {
-    // Never carry the original error: it can embed the signed URL.
-    throw new StorageUnreachable();
+  } catch (e) {
+    // Never carry the original error: it can embed the signed URL. Keep only the HTTP status.
+    const status = /response has status: (\d{3})/.exec(e instanceof Error ? e.message : "");
+    throw status ? new StorageRefused(Number(status[1])) : new StorageUnreachable();
   }
 }
