@@ -105,7 +105,7 @@ export default function Connect() {
         />
 
         <Text style={label}>Device name</Text>
-        <TextInput style={input} value={name} onChangeText={setName} />
+        <TextInput style={input} value={name} onChangeText={setName} maxLength={100} />
 
         <Link href="/scan" asChild>
           <Pressable style={[styles.button, { borderWidth: 1, borderColor: t.line }]}>

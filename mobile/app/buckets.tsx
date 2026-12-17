@@ -7,6 +7,12 @@ import { QueryError } from "../src/features/query-error";
 import { useSession } from "../src/features/session-context";
 import { useTheme } from "../src/features/use-theme";
 
+const PERMISSION_LABEL: Record<string, string> = {
+  READ_ONLY: "Read only",
+  READ_WRITE: "Read & write",
+  FULL_ACCESS: "Full access",
+};
+
 export default function Buckets() {
   const t = useTheme();
   const router = useRouter();
@@ -60,7 +66,7 @@ export default function Buckets() {
               }}
             >
               <Text style={{ color: t.text, fontSize: 16, fontWeight: "600" }}>{item.name}</Text>
-              <Text style={{ color: t.muted, marginTop: 2 }}>{item.permission}</Text>
+              <Text style={{ color: t.muted, marginTop: 2 }}>{PERMISSION_LABEL[item.permission] ?? item.permission}</Text>
             </Pressable>
           )}
         />
