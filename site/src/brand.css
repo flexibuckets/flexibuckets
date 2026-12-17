@@ -1,0 +1,8 @@
+.site-title img {
+  height: 2.75rem;
+}
+
+/* Keep the gray lettering visible on the docs' dark background. */
+:root[data-theme="dark"] .site-title img {
+  filter: brightness(2);
+}
