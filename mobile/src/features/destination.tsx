@@ -3,7 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Directory, File } from "expo-file-system";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, ScrollView, View } from "react-native";
+import { Text, TextInput } from "./text";
+import { font } from "../theme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { WriteBucket } from "../api/types";
 import { relativePath, validFolder, writableAt } from "../domain/transfers";
@@ -69,29 +71,29 @@ export function Destination({ close, backup = false, bucket, folder = "" }: {
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 20 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <IconButton icon="x" label="Cancel" onPress={close} />
-          <Text style={{ color: t.text, fontWeight: "800", fontSize: 23 }}>{backup ? "New folder backup" : "Upload files"}</Text>
+          <Text style={{ color: t.text, fontFamily: font.serif, fontSize: 24 }}>{backup ? "New folder backup" : "Upload files"}</Text>
         </View>
         {q.isPending ? <ActivityIndicator color={t.accent} /> : q.isError ? <QueryError error={q.error} onRetry={() => void q.refetch()} />
           : !options.length ? <Empty icon="lock" title="No writable buckets" detail="Check this device’s write permissions in Settings → Devices on the web." />
           : <>
             <Panel>
-              <Text style={{ fontWeight: "700", color: t.text, fontSize: 17 }}>Destination bucket</Text>
+              <Text style={{ fontFamily: font.serif, color: t.text, fontSize: 20 }}>Destination bucket</Text>
               {page.data.map(b => <Pressable key={b.id} onPress={() => choose(b)} accessibilityRole="radio"
                 accessibilityState={{ checked: dest?.id === b.id }}
                 style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 }}>
-                <Feather name="database" size={19} color={t.blue} />
+                <Feather name="database" size={19} color={t.t3} />
                 <Text style={{ color: t.text, flex: 1, fontSize: 16 }}>{b.name}</Text>
                 <Feather name={dest?.id === b.id ? "check-circle" : "circle"} color={dest?.id === b.id ? t.accent : t.muted} size={21} />
               </Pressable>)}
               {page.more && <More onPress={page.next} />}
             </Panel>
             {dest && <Panel>
-              <Text style={{ color: t.text, fontWeight: "700", fontSize: 16 }}>Destination folder</Text>
+              <Text style={{ fontFamily: font.serif, color: t.text, fontSize: 20 }}>Destination folder</Text>
               <TextInput value={path} autoCapitalize="none" autoCorrect={false} onChangeText={setPath} placeholder="Bucket root"
                 placeholderTextColor={t.muted} style={{ color: t.text, fontSize: 16, backgroundColor: t.bg, borderWidth: 1,
                   borderColor: t.line, borderRadius: 12, padding: 12 }} />
               {dest.prefixes?.map(p => <Pressable key={p} onPress={() => setPath(p)} style={{ paddingVertical: 9 }}>
-                <Text style={{ color: t.blue }}>{p || "Bucket root"}</Text></Pressable>)}
+                <Text style={{ color: t.t3 }}>{p || "Bucket root"}</Text></Pressable>)}
               {!allowed && <Text style={{ color: t.danger }}>Choose an approved folder or a valid subfolder.</Text>}
             </Panel>}
             {bucket && !options.some(b => b.id === bucket) && <Text style={{ color: t.muted }}>This bucket is read-only. Select a different destination.</Text>}
