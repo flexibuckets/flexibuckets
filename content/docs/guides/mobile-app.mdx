@@ -1,0 +1,34 @@
+---
+title: Mobile app (Android preview)
+description: Pair your Android phone to browse your buckets and download files.
+---
+
+The FlexiBuckets Android app is a preview. It pairs with your server, lists the buckets your account can read, and downloads files to open or share. Backup from the phone is not in this version yet.
+
+## Install
+
+Install the app from a build file (APK) supplied with your release. Android asks you to allow installs from the app you opened the file with. There is no store listing yet.
+
+## Pair your phone
+
+1. On the web, open **Settings → Devices** and use the **Pair a device** panel. It shows a QR code and a one-time code that expire after ten minutes.
+2. In the app, choose **Scan QR code** and point the camera at it. Or type the server address and the pairing code on the **Connect to FlexiBuckets** screen and choose **Pair**.
+
+Pairing needs the QR code or code from the **Pair a device** panel. Opening the server in the phone's browser is not enough.
+
+## Turn on browsing
+
+Browsing is off for each new device. In **Settings → Devices** on the web, find the phone and turn on **Allow browsing from this device**. Until you do, the app shows *Browsing is off for this device* with a **Retry** button. Retry after you switch it on.
+
+## Browse and download
+
+Open a bucket, tap a folder to go into it and use the path at the top to go back up. Pull down to refresh. Tap a file to download it, then choose **Open or share**. Downloads are kept in the app's cache and are deleted when you start another download or restart the app.
+
+## Requirements
+
+- Use HTTPS for the server. Plain HTTP is accepted only for home-network addresses such as `192.168.x.x`, `10.x.x.x` or a `.local` name.
+- Files download straight from your S3 storage, so the storage endpoint must be reachable from the phone. A bucket on a private network the phone cannot reach shows *Can't reach this bucket's storage from this phone*.
+
+## Disconnect
+
+Choose **Settings → Disconnect** in the app, or revoke the phone from **Settings → Devices** on the web. A revoked phone is signed out the next time it contacts the server. A link already issued to the phone can stay valid until it expires.
