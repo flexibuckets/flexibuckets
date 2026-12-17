@@ -445,6 +445,15 @@ type Download struct {
 }
 
 func (s *Service) DownloadURL(ctx context.Context, act Actor, id string, inline bool) (Download, error) {
+	return s.signedFileURL(ctx, act, id, inline, "FILE_DOWNLOAD")
+}
+
+// PreviewURL records a read without counting it as an explicit download.
+func (s *Service) PreviewURL(ctx context.Context, act Actor, id string) (Download, error) {
+	return s.signedFileURL(ctx, act, id, true, "FILE_PREVIEW")
+}
+
+func (s *Service) signedFileURL(ctx context.Context, act Actor, id string, inline bool, action string) (Download, error) {
 	f, c, v, err := s.file(ctx, act.UserID, id, buckets.ReadOnly)
 	if err != nil {
 		return Download{}, err
@@ -453,7 +462,7 @@ func (s *Service) DownloadURL(ctx context.Context, act Actor, id string, inline 
 	if err != nil {
 		return Download{}, err
 	}
-	s.audit.Log(ctx, s.entry(act, v, "FILE_DOWNLOAD", "file", f.ID, f.Name, map[string]any{"size": f.Size}))
+	s.audit.Log(ctx, s.entry(act, v, action, "file", f.ID, f.Name, map[string]any{"size": f.Size}))
 	return Download{URL: u, ExpiresAt: s.now().Add(s.o.URLExpiry).UTC(), Name: f.Name}, nil
 }
 
@@ -691,8 +700,8 @@ type ImportReport struct {
 }
 
 // Import records objects already in the bucket that FlexiBuckets doesn't
-// know about, creating folders from their key prefixes. It lists at most
-// ImportLimit objects per call; calling again continues where known keys stop.
+// know about, creating folders from their key prefixes. Each call imports up
+// to ImportLimit unknown objects. Repeating the scan skips completed work.
 func (s *Service) Import(ctx context.Context, act Actor, bucketID string) (ImportReport, error) {
 	c, v, err := s.conn(ctx, act.UserID, bucketID, buckets.FullAccess)
 	if err != nil {
@@ -707,6 +716,13 @@ func (s *Service) Import(ctx context.Context, act Actor, bucketID string) (Impor
 	lctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	err = s.s3.Walk(lctx, c, func(o s3x.ObjectInfo) bool {
+		if strings.HasSuffix(o.Key, "/") {
+			// Match the path normalization used when creating folders.
+			o.Key = strings.Join(splitKey(o.Key), "/") + "/"
+			if o.Key == "/" {
+				return true
+			}
+		}
 		if known[o.Key] {
 			rep.Skipped++
 			return true
@@ -743,6 +759,7 @@ type UploadInput struct {
 	Size       int64    `json:"size"`
 	Type       string   `json:"type"`
 	OnConflict Conflict `json:"onConflict"`
+	UniqueKey  bool     `json:"-"` // device copies must not overwrite unindexed storage objects
 
 	single bool // v1 clients: always one presigned PUT
 }
@@ -836,7 +853,7 @@ func (s *Service) startUpload(ctx context.Context, act Actor, c s3x.Conn, v buck
 		return Upload{}, &ValidationError{Msg: "Files over 5 GiB must be uploaded in parts."}
 	}
 	now := s.now().UTC()
-	ss := Session{ID: ids.New(), UserID: act.UserID, BucketID: bucketID, FolderID: in.FolderID, FileID: ids.New(),
+	ss := Session{ID: ids.New(), UserID: act.UserID, BucketID: bucketID, FolderID: in.FolderID, FileID: ids.New(), UniqueKey: in.UniqueKey,
 		Name: name, ContentType: ct, Size: in.Size, CreatedAt: now, ExpiresAt: now.Add(s.o.SingleTTL), LinkID: linkID}
 	if multipart {
 		ss.PartSize, _ = s3x.PartSize(in.Size, s.o.MinPartSize)

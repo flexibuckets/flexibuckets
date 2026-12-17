@@ -20,7 +20,7 @@ var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
 
 type okS3 struct{}
 
-func (okS3) Verify(context.Context, s3x.Conn) error             { return nil }
+func (okS3) Verify(context.Context, s3x.Conn) (bool, error)     { return false, nil }
 func (okS3) Usage(context.Context, s3x.Conn) (s3x.Usage, error) { return s3x.Usage{}, nil }
 func (okS3) SetCORS(context.Context, s3x.Conn, []string) error  { return nil }
 

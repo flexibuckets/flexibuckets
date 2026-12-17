@@ -1,0 +1,41 @@
+---
+title: Mobile app (Android preview)
+description: Pair your Android phone to browse, preview, download, upload and back up files.
+---
+
+The FlexiBuckets Android app is a preview. It pairs with your server, lists the buckets your account can read, and downloads files to open or share. Backup from the phone is not in this version yet.
+
+## Install
+
+The Android app is a preview and there is no downloadable build or store listing yet. You build it from the `mobile/` folder of the repository:
+
+1. Install the Android SDK, turn on **USB debugging** on your phone and connect it over USB.
+2. From `mobile/`, run `bun install`, then `bunx expo run:android`.
+
+The command builds the app and installs it on the connected phone.
+
+## Pair your phone
+
+1. On the web, open **Settings → Devices** and use the **Pair a device** panel. Leave **Full app access** on, then choose **Generate pairing code**. The panel shows a QR code and a one-time code that expire after ten minutes.
+2. In the app, choose **Scan QR code** and point the camera at it. Or type the server address and the pairing code on the **Connect to FlexiBuckets** screen and choose **Continue**.
+
+Pairing needs the QR code or code from the **Pair a device** panel. Opening the server in the phone's browser is not enough.
+
+## Full app access
+
+With **Full app access**, the phone works like the web app: you can browse, preview, download and upload files. Without it, the phone can only upload and back up folders, and the **Files** tab shows *Full app access is off for this device*. To change it later, find the phone under **Paired devices** in **Settings → Devices** and switch **Full app access** on or off, then tap **Retry** in the app.
+
+## Files, transfers and backups
+
+- **Files**: open a bucket and tap a folder to go into it. Use the path at the top to go back up. Tap a file to preview it. Images, video, audio, PDFs up to 50 MB and text files up to 1 MB open in the app; other files show their details. Choose **Download** to save the file to the phone's Downloads folder.
+- **Transfers**: downloads and uploads each get a card with progress, pause and retry. Choose **Upload** to send files from the phone. If a file with the same name exists, the upload gets a numbered name, such as `notes (1).txt`.
+- **Backups**: choose **Add folder**, pick a bucket and folder, then a phone folder. New files are uploaded, including subfolders, and a changed file replaces its earlier upload. Deleting a file on the phone keeps its backup. Files whose names start or end with a space, or contain a slash or control character, are skipped and counted on the backup card. Folders are checked while the app is open, so keep it open during large backups.
+
+## Requirements
+
+- Use HTTPS for the server. Plain HTTP is accepted only for home-network addresses such as `192.168.x.x`, `10.x.x.x` or a `.local` name.
+- Files download straight from your S3 storage, so the storage endpoint must be reachable from the phone. A bucket on a private network the phone cannot reach shows *Can't reach this bucket's storage from this phone*.
+
+## Disconnect
+
+Choose **Settings → Disconnect** in the app, or revoke the phone from **Settings → Devices** on the web. A revoked phone is signed out the next time it contacts the server. A link already issued to the phone can stay valid until it expires.

@@ -56,3 +56,8 @@ server/web/ui/dist/
 /site/.astro/
 /site/dist/
 /desktop/build/
+
+# mobile app
+mobile/android/
+mobile/ios/
+mobile/.expo/

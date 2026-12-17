@@ -90,8 +90,8 @@ func TestS3xAgainstRealS3(t *testing.T) {
 	good := s3x.Conn{Endpoint: ep, Region: "us-east-1", Bucket: "fb-verify", AccessKey: testAK, SecretKey: testSK}
 	ctx := context.Background()
 
-	if err := s3x.Verify(ctx, good); err != nil {
-		t.Fatalf("good creds: %v", err)
+	if has, err := s3x.Verify(ctx, good); err != nil || !has {
+		t.Fatalf("expected to detect nested object, hasObjects=%v, err=%v", has, err)
 	}
 	cases := map[string]s3x.Conn{
 		"bad_secret_key": {Endpoint: ep, Region: "us-east-1", Bucket: "fb-verify", AccessKey: testAK, SecretKey: "wrong"},
@@ -100,7 +100,7 @@ func TestS3xAgainstRealS3(t *testing.T) {
 		"unreachable":    {Endpoint: "http://127.0.0.1:1", Region: "us-east-1", Bucket: "fb-verify", AccessKey: testAK, SecretKey: testSK},
 	}
 	for code, c := range cases {
-		err := s3x.Verify(ctx, c)
+		_, err := s3x.Verify(ctx, c)
 		var se *s3x.Error
 		if !errors.As(err, &se) || se.Code != code {
 			t.Errorf("%s: got %v", code, err)

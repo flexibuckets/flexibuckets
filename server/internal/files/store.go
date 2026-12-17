@@ -77,6 +77,7 @@ type Crumb struct {
 
 // Session is an upload in progress.
 type Session struct {
+	UniqueKey   bool // only used when reserving the object key
 	ID          string
 	UserID      string
 	BucketID    string

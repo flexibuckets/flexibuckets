@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import { me } from "@/api/auth";
 import { queryKeys } from "@/api/client";
+import { QRCodeSVG } from "qrcode.react";
+import { pairLink } from "./pair-link";
 
 type Policy = { id: string; name: string; prefixes: string[] | null };
 
@@ -67,17 +69,31 @@ export function DevicesPage() {
   const policies = useResource<{ policies: Policy[] }>("/devices/policies");
   const change = useChange();
   const [code, setCode] = useState("");
+  // On by default: the phone app needs it, and the code is one-time and short-lived.
+  const [fullAccess, setFullAccess] = useState(true);
   return <>
-    <Panel title="Pair a desktop">
-      <p>Generate a one-time code, then enter it in the FlexiBuckets desktop app. Codes expire after 10 minutes.</p>
-      <Action onClick={() => void change<{ code: string }>("/devices/pairings", "POST").then((r) => { if (r) setCode(r.code); })}>Generate pairing code</Action>
+    <Panel title="Pair a device">
+      <p>Generate a one-time code. Scan the QR code with the FlexiBuckets phone app, or enter the code in the desktop app. Codes expire after 10 minutes.</p>
+      <label className="flex items-start gap-2">
+        <input type="checkbox" className="mt-1" checked={fullAccess} onChange={(e) => setFullAccess(e.target.checked)} />
+        <span><span className="font-bold">Full app access</span>
+          <span className="block text-sm text-muted">Use the device like the web app: browse, preview, download and upload files. Turn this off for a device that only backs up folders.</span></span>
+      </label>
+      <Action onClick={() => void change<{ code: string }>("/devices/pairings", "POST", { canRead: fullAccess }).then((r) => { if (r) setCode(r.code); })}>Generate pairing code</Action>
       {code && <p role="status" className="break-all font-mono">{code}</p>}
+      {code && <div className="grid justify-items-start gap-1">
+        <QRCodeSVG value={pairLink(window.location.origin, code)} role="img" aria-label="Pairing QR code" size={176} marginSize={2} className="rounded-ctl bg-white" />
+        <span className="text-sm text-muted">{window.location.origin}</span>
+      </div>}
     </Panel>
     <Panel title="Paired devices"><Loading pending={devices.isPending} error={devices.error}>
       {devices.data?.devices.length === 0 && <p>No devices paired yet.</p>}
       {devices.data?.devices.map((d) => <div key={d.id} className="flex flex-wrap items-center gap-3 border-t border-line py-2">
         <span>{d.name} · {d.platform} · {d.revokedAt ? "Revoked" : d.lastSeen ? "Last seen " + new Date(d.lastSeen).toLocaleString() : "Paired"}{user.data?.isAdmin && d.userEmail ? ` · ${d.userEmail}` : ""}</span>
         {!d.revokedAt && <Action danger onClick={() => confirmAction("Revoke this device?", () => void change("/devices/" + encodeURIComponent(d.id), "DELETE"))}>Revoke</Action>}
+        {!d.revokedAt && user.data && d.userId === user.data.id && <label className="flex gap-2">
+          <input type="checkbox" aria-label={`Full app access for ${d.name}`} checked={d.canRead} onChange={(e) => void change("/devices/" + encodeURIComponent(d.id) + "/read", "PATCH", { canRead: e.target.checked })} /> Full app access
+        </label>}
         {!d.revokedAt && <BackupProgress progress={d.progress} />}
         {!d.revokedAt && user.data?.isAdmin && <ScopeEditor key={JSON.stringify(d.scope)} device={d} buckets={policies.data?.policies ?? []} />}
       </div>)}

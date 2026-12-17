@@ -3,7 +3,53 @@ title: Docker Installation
 description: Run FlexiBuckets on a server with Traefik and PostgreSQL.
 ---
 
-For a fresh server installation, point a domain at the server and allow inbound ports 80 and 443. Run `install.sh` as root. The installer configures Docker Compose, TLS, PostgreSQL and an encryption key.
+Use this guide for a fresh Debian or Ubuntu server where the bundled Traefik will handle HTTPS. If you already run a web proxy on ports 80 and 443, see [Reverse Proxy](/docs/configuration/reverse-proxy/).
+
+## Check DNS and inbound access
+
+Create an **A record** pointing to the server's public IPv4 address. On EC2, use the instance's public IPv4 or Elastic IP. Replace `files.example.com` with your hostname throughout this guide.
+
+```bash
+dig +short A files.example.com
+dig +short AAAA files.example.com
+```
+
+The A result should match the public address. An empty AAAA result is fine for IPv4 only. If you publish an AAAA record, make sure IPv6 traffic reaches the same Traefik instance.
+
+On EC2, select the instance, open **Security**, then open the attached **security group** and choose **Edit inbound rules**. For a public IPv4 site, use these [AWS inbound rules](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/security-group-rules-reference.html) and allow the same web ports through the server firewall.
+
+| Type | TCP port | Source | Purpose |
+| --- | --- | --- | --- |
+| HTTP | 80 | `0.0.0.0/0` | Let's Encrypt validation and redirects to HTTPS |
+| HTTPS | 443 | `0.0.0.0/0` | Browser and API access |
+| SSH (if used) | 22 | Your admin IP or trusted network | Server administration |
+
+If you serve IPv6 too, allow TCP 80 and 443 from `::/0`. Keep port 80 open for certificate renewals. Leave **3000** (app) and **5432** (PostgreSQL) closed to the internet. Traefik forwards HTTPS requests to `app:3000` over Docker's internal network.
+
+## Run the installer
+
+Download from a writable directory. If your shell is in `/`, saving `install.sh` there as a regular user can cause `curl: (23)`. Switch to your home directory first.
+
+```bash
+cd ~
+curl -fsSL https://raw.githubusercontent.com/flexibuckets/flexibuckets/main/install.sh -o install.sh
+sudo bash install.sh
+```
+
+At the domain prompt, enter just `files.example.com` without a scheme, port or path. Enter a valid email address for Let's Encrypt. The installer sets up Docker Compose, Traefik, PostgreSQL and FlexiBuckets in `/opt/flexibuckets`. Back up `.env` and `encryption_key.txt` securely.
+
+## Verify HTTPS
+
+From another computer, check both URLs.
+
+```bash
+curl -I http://files.example.com
+curl -I https://files.example.com
+```
+
+HTTP should redirect to HTTPS. Once HTTPS responds without a certificate error, open `https://files.example.com` and create the first admin account. Omit `:3000`.
+
+The installer can finish before Let's Encrypt issues the certificate. If the browser says **Your connection is not private**, follow [Troubleshoot HTTPS](/docs/configuration/ssl-tls/#troubleshoot-https) before signing in.
 
 ## Manual setup
 

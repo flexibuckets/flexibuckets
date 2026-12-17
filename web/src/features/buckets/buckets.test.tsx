@@ -39,10 +39,12 @@ type Opts = {
   verify?: Response;
   create?: { bucket: Bucket; cors: CORSResult };
   createFails?: Response;
+  imports?: (Response | ((signal: AbortSignal) => Promise<Response>))[];
 };
 
 function mockApi(o: Opts = {}) {
   let buckets = o.buckets ?? [];
+  let synced = false;
   const calls: Call[] = [];
   vi.stubGlobal(
     "fetch",
@@ -72,6 +74,18 @@ function mockApi(o: Opts = {}) {
         return json(201, made);
       }
       if (/^\/buckets\/[^/]+\/cors$/.test(path)) return json(200, { applied: true, origins: [window.location.origin] });
+      if (path === "/buckets/b1/import" && method === "POST") {
+        const next = o.imports?.shift();
+        if (typeof next === "function") return next(init!.signal!);
+        if (next?.ok && (await next.clone().json()).importedFolders) synced = true;
+        return next ?? json(500, { error: "Unexpected import" });
+      }
+      if (o.imports && path.startsWith("/buckets/b1/items?")) {
+        return json(200, {
+          bucket: buckets.find((b) => b.id === "b1"), folder: null, path: [], next: "", files: [],
+          folders: synced ? [{ id: "f1", name: "Holiday photos", size: 123, items: 1 }] : [],
+        });
+      }
       if (/^\/buckets\/[^/]+$/.test(path) && method === "PATCH") return json(200, { bucket: buckets[0] });
       if (/^\/buckets\/[^/]+$/.test(path) && method === "DELETE") {
         buckets = buckets.filter((b) => !path.endsWith(`/${b.id}`));
@@ -121,8 +135,49 @@ async function fillConnect(user: ReturnType<typeof userEvent.setup>, provider?: 
 }
 
 describe("connect a bucket", () => {
+  it("asks before importing, follows partial batches and refreshes the first bucket", async () => {
+    const calls = mockApi({
+      create: { bucket: bucket("b1", "photos", { hasObjects: true }), cors: { applied: true } },
+      imports: [
+        json(200, { importedFiles: 1, importedFolders: 1, truncated: true }),
+        json(200, { importedFiles: 2, importedFolders: 0, truncated: false }),
+      ],
+    });
+    setup("/");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Connect a bucket" }));
+    const dialog = await fillConnect(user);
+    await user.click(within(dialog).getByRole("button", { name: "Connect" }));
+    const prompt = await screen.findByRole("dialog", { name: "Sync photos?" });
+    expect(within(prompt).getByText(/already contains items/)).toBeInTheDocument();
+    expect(calls.some((c) => c.path.endsWith("/import"))).toBe(false);
+    await user.click(within(prompt).getByRole("button", { name: "Sync bucket" }));
+    expect(await screen.findByText("Holiday photos")).toBeInTheDocument();
+    expect(calls.filter((c) => c.path === "/buckets/b1/import" && c.method === "POST")).toHaveLength(2);
+    expect(toast.success).toHaveBeenCalledWith("Added 3 files and 1 folder to photos");
+  });
+
+  it("allows skipping sync after CORS help without importing anything", async () => {
+    const calls = mockApi({
+      create: { bucket: bucket("b1", "photos", { hasObjects: true }), cors: { applied: false } },
+    });
+    const { router } = setup("/");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Connect a bucket" }));
+    const dialog = await fillConnect(user);
+    await user.click(within(dialog).getByRole("button", { name: "Connect" }));
+    await user.click(await screen.findByRole("button", { name: "Done" }));
+    await user.click(await screen.findByRole("button", { name: "Not now" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(router.state.location.pathname).toBe("/b/b1");
+    expect(calls.some((c) => c.path.endsWith("/import"))).toBe(false);
+  });
+
   it("posts the exact input, toasts and lands on the new bucket", async () => {
-    const calls = mockApi({ buckets: [bucket("b0", "other")] });
+    const calls = mockApi({
+      buckets: [bucket("b0", "other")],
+      create: { bucket: bucket("b1", "photos", { hasObjects: false }), cors: { applied: true } },
+    });
     const { router } = setup("/b/b0");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Connect bucket" }));
@@ -138,6 +193,7 @@ describe("connect a bucket", () => {
     });
     expect(toast.success).toHaveBeenCalledWith("Connected photos");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(calls.some((c) => c.path.endsWith("/import"))).toBe(false);
   });
 
   it("Check connection shows a tick on success", async () => {
@@ -222,6 +278,56 @@ describe("edit and remove", () => {
     await user.click(await screen.findByRole("button", { name: `Options for ${name}` }));
     await user.click(await screen.findByRole("menuitem", { name: item }));
   }
+
+  it("stops a running scan and refreshes folders imported before cancellation", async () => {
+    const aborted = vi.fn();
+    const calls = mockApi({
+      buckets: [bucket("b1", "photos")],
+      imports: [
+        json(200, { importedFiles: 0, importedFolders: 1, truncated: true }),
+        (signal) => new Promise((_, reject) => {
+          signal.addEventListener("abort", () => {
+            aborted();
+            reject(signal.reason);
+          });
+        }),
+      ],
+    });
+    setup("/b/b1");
+    const user = userEvent.setup();
+    await openMenu(user, "photos", "Sync bucket");
+    await user.click(await screen.findByRole("button", { name: "Sync bucket" }));
+    expect(await screen.findByText(/Scanning for more/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Syncing…" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Stop sync" }));
+    expect(aborted).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("Holiday photos")).toBeInTheDocument();
+    expect(calls.filter((c) => c.path.endsWith("/import"))).toHaveLength(2);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("syncs later from the owner menu and lets the user retry without reconnecting", async () => {
+    const calls = mockApi({
+      buckets: [bucket("b1", "photos")],
+      imports: [
+        json(502, { error: "Storage unavailable" }),
+        json(200, { importedFiles: 0, importedFolders: 0, truncated: true }),
+        json(200, { importedFiles: 0, importedFolders: 0, truncated: false }),
+      ],
+    });
+    setup("/b/b1");
+    const user = userEvent.setup();
+    await openMenu(user, "photos", "Sync bucket");
+    await user.click(await screen.findByRole("button", { name: "Sync bucket" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Storage unavailable");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("scan stopped");
+    expect(calls.filter((c) => c.path.endsWith("/import"))).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(toast.success).toHaveBeenCalledWith("photos is up to date");
+    expect(calls.some((c) => c.path === "/buckets" && c.method === "POST")).toBe(false);
+  });
 
   it("Edit with only the region changed PATCHes just the region", async () => {
     const calls = mockApi({ buckets: [bucket("b1", "photos-r2")] });

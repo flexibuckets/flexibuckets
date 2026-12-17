@@ -132,21 +132,22 @@ func (f *fakeStore) Counts(context.Context, string) (buckets.Counts, error) {
 }
 
 type fakeS3 struct {
-	mu       sync.Mutex
-	verifyFn func(s3x.Conn) error
-	verified []s3x.Conn
-	cors     map[string][]string
+	mu         sync.Mutex
+	verifyFn   func(s3x.Conn) error
+	hasObjects bool
+	verified   []s3x.Conn
+	cors       map[string][]string
 }
 
-func (f *fakeS3) Verify(_ context.Context, c s3x.Conn) error {
+func (f *fakeS3) Verify(_ context.Context, c s3x.Conn) (bool, error) {
 	f.mu.Lock()
 	f.verified = append(f.verified, c)
-	fn := f.verifyFn
+	fn, hasObjects := f.verifyFn, f.hasObjects
 	f.mu.Unlock()
 	if fn != nil {
-		return fn(c)
+		return hasObjects, fn(c)
 	}
-	return nil
+	return hasObjects, nil
 }
 
 func (f *fakeS3) Usage(context.Context, s3x.Conn) (s3x.Usage, error) {
@@ -272,6 +273,24 @@ func decodeBucket(t *testing.T, w *httptest.ResponseRecorder) bucketResp {
 const newBucket = `{"bucket":"photos","endpoint":"https://abc.r2.cloudflarestorage.com/","region":"","provider":"cloudflare","accessKey":"AKIAEXAMPLE1234","secretKey":"secret/with+chars"}`
 
 // ---- tests ----
+
+func TestCreateReportsObjectsOnlyAtConnection(t *testing.T) {
+	for _, has := range []bool{true, false} {
+		e := newEnv(t)
+		e.s3.hasObjects = has
+		w := e.do(aliceKey, "POST", "/api/v2/buckets", newBucket)
+		want(t, w, 201)
+		b := decodeBucket(t, w).Bucket
+		if b.HasObjects == nil || *b.HasObjects != has || len(e.s3.verified) != 1 {
+			t.Fatalf("expected one verification and hasObjects=%v, got %s", has, w.Body)
+		}
+		list := e.do(aliceKey, "GET", "/api/v2/buckets", "")
+		want(t, list, 200)
+		if strings.Contains(list.Body.String(), "hasObjects") {
+			t.Fatal("list should not return a stale connection-time hint")
+		}
+	}
+}
 
 func TestCreateStoresEncryptedAndHidesKeys(t *testing.T) {
 	e := newEnv(t)
