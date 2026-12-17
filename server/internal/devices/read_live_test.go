@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 	"github.com/flexibuckets/flexibuckets/server/internal/files"
 	"github.com/flexibuckets/flexibuckets/server/internal/s3x"
 	"github.com/flexibuckets/flexibuckets/server/internal/server"
+	"github.com/flexibuckets/flexibuckets/server/internal/teams"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/minio/minio-go/v7"
 )
@@ -216,3 +218,213 @@ func TestDeviceReadGrantLive(t *testing.T) {
 	waitAudit("DEVICE_REVOKED")
 	request("PATCH", "/api/v2/devices/"+paired.ID+"/read", map[string]any{"canRead": true}, "", owner.Session, 404)
 }
+
+func TestDeviceBrowseLive(t *testing.T) {
+	_, owner, request := liveEnv(t)
+	ctx := context.Background()
+	const base = "/api/v2/device/browse"
+	const copy403 = "Reading is turned off for this device"
+
+	// The owner's device, paired but without a read grant yet.
+	var pairing struct{ Code string }
+	_ = json.Unmarshal(request("POST", "/api/v2/devices/pairings", nil, "", owner.Session, 201), &pairing)
+	var paired struct{ ID, Token string }
+	_ = json.Unmarshal(request("POST", "/api/v2/device/pair", map[string]string{"code": pairing.Code, "name": "Pixel", "platform": "android"}, "", "", 201), &paired)
+	tok := paired.Token
+
+	// Seed the owner's bucket through the session API: docs/a.txt plus three root files.
+	upload := func(session, bucket string, folder *string, name, content string) {
+		t.Helper()
+		var up struct {
+			Upload struct{ ID, URL string }
+		}
+		_ = json.Unmarshal(request("POST", "/api/v2/buckets/"+bucket+"/uploads",
+			map[string]any{"folderId": folder, "name": name, "size": len(content), "type": "text/plain"}, "", session, 201), &up)
+		req, _ := http.NewRequest("PUT", up.Upload.URL, strings.NewReader(content))
+		res, err := http.DefaultClient.Do(req)
+		if err != nil || res.StatusCode/100 != 2 {
+			t.Fatalf("put %s: %v %v", name, err, res)
+		}
+		res.Body.Close()
+		request("POST", "/api/v2/uploads/"+up.Upload.ID+"/complete", nil, "", session, 200)
+	}
+	var docs struct{ Folder struct{ ID string } }
+	_ = json.Unmarshal(request("POST", "/api/v2/buckets/"+owner.BucketID+"/folders", map[string]string{"name": "docs"}, "", owner.Session, 201), &docs)
+	upload(owner.Session, owner.BucketID, &docs.Folder.ID, "a.txt", "hello")
+	var a struct{ ID string }
+	{
+		var l struct{ Files []struct{ ID, Name string } }
+		_ = json.Unmarshal(request("GET", "/api/v2/buckets/"+owner.BucketID+"/items?folderId="+docs.Folder.ID, nil, "", owner.Session, 200), &l)
+		a.ID = l.Files[0].ID
+	}
+
+	// A second user with a team bucket shared READ_ONLY to the owner and a private bucket.
+	if _, err := owner.Pool.Exec(ctx, `INSERT INTO "settings" ("id","allowSignups","updatedAt") VALUES ('current',true,now())`); err != nil {
+		t.Fatal(err)
+	}
+	other, err := owner.Auth.Register(ctx, "other@example.test", "password123", "Other", auth.ClientMeta{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, otherSession, err := owner.Auth.Login(ctx, other.Email, "password123", auth.ClientMeta{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ak, sk := os.Getenv("FB_TEST_S3_ACCESS_KEY"), os.Getenv("FB_TEST_S3_SECRET_KEY")
+	if ak == "" {
+		ak = "testadmin"
+	}
+	if sk == "" {
+		sk = "testsecret"
+	}
+	endpoint, err := s3x.NormaliseEndpoint(os.Getenv("FB_TEST_S3_ENDPOINT"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	addBucket := func(name string) string {
+		t.Helper()
+		name = fmt.Sprintf("%s-%d", name, time.Now().UnixNano())
+		s3, err := s3x.Client(s3x.Conn{Endpoint: endpoint, Region: "us-east-1", Bucket: name, AccessKey: ak, SecretKey: sk}, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = s3.MakeBucket(ctx, name, minio.MakeBucketOptions{Region: "us-east-1"}); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			for obj := range s3.ListObjects(ctx, name, minio.ListObjectsOptions{Recursive: true}) {
+				_ = s3.RemoveObject(ctx, name, obj.Key, minio.RemoveObjectOptions{})
+			}
+			_ = s3.RemoveBucket(ctx, name)
+		})
+		var out struct{ Bucket struct{ ID string } }
+		_ = json.Unmarshal(request("POST", "/api/v2/buckets", map[string]string{"bucket": name, "endpoint": os.Getenv("FB_TEST_S3_ENDPOINT"),
+			"region": "us-east-1", "accessKey": ak, "secretKey": sk}, "", otherSession, 201), &out)
+		return out.Bucket.ID
+	}
+	teamBucket, privateBucket := addBucket("fb-team"), addBucket("fb-priv")
+	upload(otherSession, teamBucket, nil, "t.txt", "team")
+	upload(otherSession, privateBucket, nil, "secret.txt", "secret")
+	var secretID string
+	{
+		var l struct{ Files []struct{ ID, Name string } }
+		_ = json.Unmarshal(request("GET", "/api/v2/buckets/"+privateBucket+"/items", nil, "", otherSession, 200), &l)
+		secretID = l.Files[0].ID
+	}
+	ts2 := teams.NewService(owner.Pool, teams.Options{Audit: audit.Nop{}})
+	team, err := ts2.Create(ctx, buckets.Actor{UserID: other.ID}, teams.Input{Name: ptr("Crew")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ts2.AddMember(ctx, buckets.Actor{UserID: other.ID}, team.ID, teams.AddInput{Email: owner.Email}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ts2.ShareBucket(ctx, buckets.Actor{UserID: other.ID}, team.ID, teamBucket, teams.BucketInput{Name: ptr("Team files"), Permission: buckets.ReadOnly}); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("old device without grant", func(t *testing.T) {
+		for _, c := range [][2]string{{"GET", base + "/buckets"}, {"GET", base + "/buckets/" + owner.BucketID}, {"POST", base + "/files/" + a.ID + "/download"}} {
+			got := string(request(c[0], c[1], nil, tok, "", 403))
+			if !strings.Contains(got, copy403) {
+				t.Fatalf("%s %s: %s", c[0], c[1], got)
+			}
+		}
+	})
+	request("PATCH", "/api/v2/devices/"+paired.ID+"/read", map[string]any{"canRead": true}, "", owner.Session, 204)
+
+	list := func(bucket, query string, want int) (out struct {
+		Folder  *struct{ ID, Name string }
+		Path    []struct{ ID, Name string }
+		Folders []struct{ ID, Name string }
+		Files   []struct{ ID, Name string }
+		Next    string
+	}) {
+		t.Helper()
+		_ = json.Unmarshal(request("GET", base+"/buckets/"+bucket+query, nil, tok, "", want), &out)
+		return
+	}
+	t.Run("lists readable buckets", func(t *testing.T) {
+		var out struct {
+			Buckets []struct{ ID, Name, Permission string }
+		}
+		_ = json.Unmarshal(request("GET", base+"/buckets", nil, tok, "", 200), &out)
+		got := map[string]string{}
+		for _, b := range out.Buckets {
+			got[b.ID] = b.Name + ":" + b.Permission
+		}
+		if got[owner.BucketID] != owner.BucketName+":FULL_ACCESS" || got[teamBucket] != "Team files:READ_ONLY" || got[privateBucket] != "" {
+			t.Fatalf("buckets: %v", got)
+		}
+	})
+	t.Run("root and folder listing", func(t *testing.T) {
+		root := list(owner.BucketID, "", 200)
+		if len(root.Folders) != 1 || root.Folders[0].Name != "docs" {
+			t.Fatalf("root: %+v", root)
+		}
+		in := list(owner.BucketID, "?folder="+docs.Folder.ID, 200)
+		if len(in.Files) != 1 || in.Files[0].Name != "a.txt" || len(in.Path) != 1 || in.Path[0].Name != "docs" {
+			t.Fatalf("docs: %+v", in)
+		}
+	})
+	t.Run("paging", func(t *testing.T) {
+		for _, n := range []string{"p1.txt", "p2.txt", "p3.txt"} {
+			upload(owner.Session, owner.BucketID, nil, n, n)
+		}
+		first := list(owner.BucketID, "?limit=2", 200)
+		if len(first.Files) != 2 || first.Next == "" {
+			t.Fatalf("first page: %+v", first)
+		}
+		second := list(owner.BucketID, "?limit=2&cursor="+first.Next, 200)
+		if len(second.Files) != 1 || second.Next != "" {
+			t.Fatalf("second page: %+v", second)
+		}
+	})
+	t.Run("download", func(t *testing.T) {
+		var d struct{ URL, Name string }
+		_ = json.Unmarshal(request("POST", base+"/files/"+a.ID+"/download", nil, tok, "", 200), &d)
+		if d.URL == "" || d.Name != "a.txt" {
+			t.Fatalf("download: %+v", d)
+		}
+		res, err := http.Get(d.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if b, _ := io.ReadAll(res.Body); string(b) != "hello" {
+			t.Fatalf("bytes: %q", b)
+		}
+		for i := 0; i < 50; i++ {
+			var n int
+			_ = owner.Pool.QueryRow(ctx, `SELECT count(*) FROM "AuditLog" WHERE "action"='FILE_DOWNLOAD'::"AuditAction" AND "userAgent" LIKE $1`, "%device "+paired.ID).Scan(&n)
+			if n > 0 {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Fatal("no device FILE_DOWNLOAD audit entry")
+	})
+	t.Run("cross bucket folder", func(t *testing.T) {
+		list(teamBucket, "?folder="+docs.Folder.ID, 404)
+	})
+	t.Run("other user's file", func(t *testing.T) {
+		request("POST", base+"/files/"+secretID+"/download", nil, tok, "", 404)
+		list(privateBucket, "", 404)
+	})
+	t.Run("lost team access", func(t *testing.T) {
+		list(teamBucket, "", 200)
+		if err := ts2.RemoveMember(ctx, buckets.Actor{UserID: other.ID}, team.ID, owner.ID); err != nil {
+			t.Fatal(err)
+		}
+		list(teamBucket, "", 404)
+	})
+	t.Run("revoked", func(t *testing.T) {
+		request("DELETE", "/api/v2/device/me", nil, tok, "", 204)
+		got := string(request("GET", base+"/buckets", nil, tok, "", 401))
+		if !strings.Contains(got, "Device token is invalid or revoked") {
+			t.Fatal(got)
+		}
+	})
+}
+
+func ptr[T any](v T) *T { return &v }
