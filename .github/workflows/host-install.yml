@@ -34,6 +34,19 @@ jobs:
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           BUCKET_NAME: ${{ secrets.CF_BUCKET_NAME }}
         run: |
+          # A trailing line break in a pasted secret makes the AWS signature invalid.
+          for name in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY CF_ACCOUNT_ID BUCKET_NAME; do
+            value=${!name}
+            while [[ $value == *$'\n' || $value == *$'\r' ]]; do
+              value=${value%?}
+            done
+            if [[ -z $value || $value == *[[:space:]]* ]]; then
+              echo "::error::Check $name for an empty value or embedded whitespace"
+              exit 1
+            fi
+            printf '::add-mask::%s\n' "$value"
+            export "$name=$value"
+          done
           aws s3api put-object --endpoint-url "https://$CF_ACCOUNT_ID.r2.cloudflarestorage.com" \
             --bucket "$BUCKET_NAME" --key install.sh --body install.sh \
             --content-type text/x-shellscript --cache-control "public, max-age=3600"
