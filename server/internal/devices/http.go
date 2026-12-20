@@ -37,10 +37,19 @@ type Handler struct {
 	trustProxy bool
 	limiter    *ratelimit.Limiter
 	progress   *progressStore
+	publicURL  func() string
 }
 
 func NewHandler(db *pgxpool.Pool, b *buckets.Service, f *files.Service, a audit.Logger, l *slog.Logger, trust bool) *Handler {
 	return &Handler{db: db, buckets: b, files: f, audit: a, log: l, trustProxy: trust, limiter: ratelimit.New(20, 10*time.Minute, nil), progress: newProgressStore(nil)}
+}
+
+// WithPublicURL sets where the server says it can be reached. Pairing codes
+// carry it so a phone scanning the QR code is sent to the public address, not
+// to whatever address the browser that generated the code used.
+func (h *Handler) WithPublicURL(fn func() string) *Handler {
+	h.publicURL = fn
+	return h
 }
 
 func (h *Handler) Routes(m *http.ServeMux, session func(http.Handler) http.Handler) {
@@ -106,7 +115,13 @@ func (h *Handler) pairing(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	httpx.JSON(w, http.StatusCreated, map[string]any{"code": code, "expiresAt": expires})
+	out := map[string]any{"code": code, "expiresAt": expires}
+	if h.publicURL != nil {
+		if u := h.publicURL(); u != "" {
+			out["server"] = u
+		}
+	}
+	httpx.JSON(w, http.StatusCreated, out)
 }
 
 func (h *Handler) pair(w http.ResponseWriter, r *http.Request) {

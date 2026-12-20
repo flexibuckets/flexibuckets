@@ -9,13 +9,13 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200
 const device = (over: Record<string, unknown> = {}) =>
   ({ id: "d1", name: "Pixel", platform: "android", userId: "u1", userEmail: "a@x.io", lastSeen: null, revokedAt: null, scope: null, progress: null, canRead: false, ...over });
 
-function mockApi(devices: unknown[]) {
+function mockApi(devices: unknown[], pairing: Record<string, unknown> = { code: "abc" }) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input).replace("/api/v2", "");
     if (path === "/auth/me") return json({ user: { id: "u1", email: "a@x.io", isAdmin: false } });
     if (path === "/devices") return json({ devices });
     if (path === "/devices/policies") return json({ policies: [] });
-    if (path === "/devices/pairings" && init?.method === "POST") return json({ code: "abc" });
+    if (path === "/devices/pairings" && init?.method === "POST") return json(pairing);
     if (path.endsWith("/read") && init?.method === "PATCH") return new Response(null, { status: 204 });
     return new Response("{}", { status: 404 });
   });
@@ -50,7 +50,16 @@ describe("DevicesPage", () => {
     });
   });
 
-  it("shows a QR code and origin after generating a code", async () => {
+  it("shows the server's public address with the QR code", async () => {
+    mockApi([], { code: "abc", server: "https://files.example.com" });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Generate pairing code" }));
+    expect(await screen.findByRole("img", { name: "Pairing QR code" })).toBeInTheDocument();
+    expect(screen.getByText("https://files.example.com")).toBeInTheDocument();
+    expect(screen.queryByText(window.location.origin)).not.toBeInTheDocument();
+  });
+
+  it("falls back to this page's address when the server sends none", async () => {
     mockApi([]);
     renderPage();
     expect(await screen.findByText("Pair a device")).toBeInTheDocument();

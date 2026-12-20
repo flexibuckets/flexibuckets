@@ -69,6 +69,9 @@ export function DevicesPage() {
   const policies = useResource<{ policies: Policy[] }>("/devices/policies");
   const change = useChange();
   const [code, setCode] = useState("");
+  // The server's public address. Older servers don't send it, and a server
+  // without PUBLIC_URL can't know it, so fall back to this page's address.
+  const [server, setServer] = useState("");
   // On by default: the phone app needs it, and the code is one-time and short-lived.
   const [fullAccess, setFullAccess] = useState(true);
   return <>
@@ -79,11 +82,13 @@ export function DevicesPage() {
         <span><span className="font-bold">Full app access</span>
           <span className="block text-sm text-muted">Use the device like the web app: browse, preview, download and upload files. Turn this off for a device that only backs up folders.</span></span>
       </label>
-      <Action onClick={() => void change<{ code: string }>("/devices/pairings", "POST", { canRead: fullAccess }).then((r) => { if (r) setCode(r.code); })}>Generate pairing code</Action>
+      <Action onClick={() => void change<{ code: string; server?: string }>("/devices/pairings", "POST", { canRead: fullAccess }).then((r) => {
+        if (r) { setCode(r.code); setServer(r.server || window.location.origin); }
+      })}>Generate pairing code</Action>
       {code && <p role="status" className="break-all font-mono">{code}</p>}
       {code && <div className="grid justify-items-start gap-1">
-        <QRCodeSVG value={pairLink(window.location.origin, code)} role="img" aria-label="Pairing QR code" size={176} marginSize={2} className="rounded-ctl bg-white" />
-        <span className="text-sm text-muted">{window.location.origin}</span>
+        <QRCodeSVG value={pairLink(server, code)} role="img" aria-label="Pairing QR code" size={176} marginSize={2} className="rounded-ctl bg-white" />
+        <span className="text-sm text-muted">{server}</span>
       </div>}
     </Panel>
     <Panel title="Paired devices"><Loading pending={devices.isPending} error={devices.error}>
