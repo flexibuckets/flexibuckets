@@ -16,12 +16,33 @@ export function isRevoked(e: unknown): boolean {
   return e instanceof ApiError && e.status === 401 && e.message === REVOKED;
 }
 
+// React Native's fetch has no timeout: a server behind a firewall that drops
+// packets leaves a request hanging for minutes. These are plain JSON calls, so
+// a working server answers well within this.
+export const REQUEST_TIMEOUT_MS = 20_000;
+// Finishing an upload makes storage join every part, which takes longer for big files.
+export const COMPLETE_TIMEOUT_MS = 5 * 60_000;
+
 export function createClient(origin: string, token?: string, fetchImpl: typeof fetch = fetch) {
-  async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  async function call<T>(path: string, init: RequestInit = {}, timeout = REQUEST_TIMEOUT_MS): Promise<T> {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), timeout);
+    try {
+      return await send<T>(path, init, abort.signal);
+    } catch (e) {
+      // Not an ApiError, so screens say the server can't be reached.
+      if (abort.signal.aborted && !(e instanceof ApiError)) throw new Error("The server took too long to answer");
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function send<T>(path: string, init: RequestInit, signal: AbortSignal): Promise<T> {
     const headers: Record<string, string> = { Accept: "application/json" };
     if (init.body) headers["Content-Type"] = "application/json";
     if (token) headers.Authorization = `Bearer ${token}`;
-    const res = await fetchImpl(`${origin}${path}`, { ...init, headers });
+    const res = await fetchImpl(`${origin}${path}`, { ...init, headers, signal });
     if (!res.ok) {
       let message = `Request failed (${res.status})`;
       try {
@@ -76,7 +97,7 @@ export function createClient(origin: string, token?: string, fetchImpl: typeof f
     complete: async (id: string) =>
       (await call<{ file: { name: string } }>(`/api/v2/device/uploads/${encodeURIComponent(id)}/complete`, {
         method: "POST",
-      })).file,
+      }, COMPLETE_TIMEOUT_MS)).file,
     abort: (id: string) =>
       call<void>(`/api/v2/device/uploads/${encodeURIComponent(id)}`, { method: "DELETE" }),
     preview: (fileId: string) =>

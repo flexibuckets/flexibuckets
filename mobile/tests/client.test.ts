@@ -1,4 +1,4 @@
-import { ApiError, REVOKED, createClient, isRevoked } from "../src/api/client";
+import { ApiError, COMPLETE_TIMEOUT_MS, REQUEST_TIMEOUT_MS, REVOKED, createClient, isRevoked } from "../src/api/client";
 
 const reply = (status: number, body: unknown) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
@@ -38,5 +38,38 @@ describe("api client", () => {
     await createClient("https://x.test", undefined, f as unknown as typeof fetch).pair("code", "Pixel");
     const init = (f.mock.calls[0] as unknown as [string, RequestInit])[1];
     expect(JSON.parse(init.body as string)).toEqual({ code: "code", name: "Pixel", platform: "android" });
+  });
+});
+
+describe("request timeout", () => {
+  // A fetch that never answers, like a server behind a firewall that drops packets.
+  const hang = jest.fn((_url: string, init?: RequestInit) => new Promise<Response>((_, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(new Error("Aborted")));
+  }));
+  beforeEach(() => { jest.useFakeTimers(); hang.mockClear(); });
+  afterEach(() => jest.useRealTimers());
+
+  it("gives up on a server that never answers", async () => {
+    const p = createClient("https://x.test", "t", hang as unknown as typeof fetch).buckets().catch((e) => e);
+    await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+    const err = await p;
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(ApiError);
+  });
+
+  it("does not time out a request that answers in time", async () => {
+    const f = jest.fn(() => reply(200, { buckets: [] }));
+    await expect(createClient("https://x.test", "t", f as unknown as typeof fetch).buckets()).resolves.toEqual([]);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it("gives finishing an upload longer, since storage joins the parts", async () => {
+    let settled = false;
+    const p = createClient("https://x.test", "t", hang as unknown as typeof fetch).complete("u1")
+      .catch((e) => e).finally(() => { settled = true; });
+    await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS * 2);
+    expect(settled).toBe(false);
+    await jest.advanceTimersByTimeAsync(COMPLETE_TIMEOUT_MS);
+    expect(await p).toBeInstanceOf(Error);
   });
 });
