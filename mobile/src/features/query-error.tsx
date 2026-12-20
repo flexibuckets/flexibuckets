@@ -19,6 +19,9 @@ export function isOutdatedServer(e: unknown): boolean {
   return e instanceof ApiError && e.status === 404 && e.message === "Not found";
 }
 
+export const UNREACHABLE_COPY =
+  "Can’t reach your FlexiBuckets server. Check that this phone is on the same network as the server, or that the server is running, then tap Retry.";
+
 /** Shows the read-off or update instructions, or the error message, with a Retry button. */
 export function QueryError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   const t = useTheme();
@@ -26,9 +29,11 @@ export function QueryError({ error, onRetry }: { error: unknown; onRetry: () => 
     ? READ_OFF_COPY
     : isOutdatedServer(error)
       ? OUTDATED_COPY
-      : error instanceof Error
+      : error instanceof ApiError
         ? error.message
-        : "Something went wrong";
+        // No answer from the server: the request itself failed, and the
+        // platform's message (e.g. java.net.ConnectException) means nothing to people.
+        : UNREACHABLE_COPY;
   return (
     <View style={{ padding: 24, gap: 16, alignItems: "center" }}>
       <Text style={{ color: t.text, fontSize: 16, textAlign: "center" }}>{message}</Text>
