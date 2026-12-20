@@ -120,6 +120,12 @@ To set it up by hand instead:
 2. Set `APP_VERSION=2.0.01` in `.env` or your deployment settings. Keep the leading zero in the patch number.
 3. Run `docker compose pull app && docker compose up -d --wait app` in the installation directory, or redeploy on Coolify or Dokploy. Migrations run automatically when the app starts.
 
+## Android app
+
+Each [release](https://github.com/flexibuckets/flexibuckets/releases) includes a signed Android app, `flexibuckets-android-<version>.apk`. Install it with [Obtainium](https://obtainium.imranr.dev) to get updates automatically: in Obtainium, choose **Add app** and enter `https://github.com/flexibuckets/flexibuckets`. Or download the APK from the latest release and open it on the phone.
+
+Pair the phone from **Settings → Devices** on the web. The app browses, previews, downloads and uploads files, and backs up phone folders. See the [mobile app guide](content/docs/guides/mobile-app.mdx).
+
 ## Build from source
 
 The instance uses Go, React and Vite. The independent public website uses Astro and Starlight.
@@ -143,5 +149,6 @@ Run the binary with `DATABASE_URL`, `ENCRYPTION_KEY` and `PUBLIC_URL` set. Migra
 - [Releases and deployment workflows](docs/releases.md)
 - [Roadmap](docs/v2-plan.md)
 - [Desktop backup build and usage](desktop/README.md)
+- [Mobile app guide](content/docs/guides/mobile-app.mdx) and [Android build and phone test](mobile/TESTING_ANDROID.md)
 - [License](LICENSE)
 

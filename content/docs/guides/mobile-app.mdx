@@ -3,16 +3,39 @@ title: Mobile app (Android preview)
 description: Pair your Android phone to browse, preview, download, upload and back up files.
 ---
 
-The FlexiBuckets Android app is a preview. It pairs with your server, lists the buckets your account can read, and downloads files to open or share. Backup from the phone is not in this version yet.
+The FlexiBuckets Android app is a preview. It pairs with your server, lists the buckets your account can read, previews and downloads files, uploads from the phone and backs up phone folders.
 
 ## Install
 
-The Android app is a preview and there is no downloadable build or store listing yet. You build it from the `mobile/` folder of the repository:
+Each [FlexiBuckets release](https://github.com/flexibuckets/flexibuckets/releases) includes the Android app as `flexibuckets-android-<version>.apk`. The app has the same version number as the server release it comes with.
 
-1. Install the Android SDK, turn on **USB debugging** on your phone and connect it over USB.
-2. From `mobile/`, run `bun install`, then `bunx expo run:android`.
+### With Obtainium (recommended)
 
-The command builds the app and installs it on the connected phone.
+[Obtainium](https://obtainium.imranr.dev) installs apps from their GitHub releases and updates them when a new release comes out.
+
+1. Install Obtainium from its [GitHub releases](https://github.com/ImranR98/Obtainium/releases/latest), [F-Droid](https://f-droid.org/packages/dev.imranr.obtainium.fdroid/) or [IzzyOnDroid](https://apt.izzysoft.de/fdroid/index/apk/dev.imranr.obtainium).
+2. On the phone, open <a href="obtainium://add/https://github.com/flexibuckets/flexibuckets">this link to add FlexiBuckets to Obtainium</a>. Or in Obtainium choose **Add app**, enter `https://github.com/flexibuckets/flexibuckets` as the app source URL, and choose **Add**.
+3. Choose **Install**. Android asks once to allow Obtainium to install apps.
+
+Obtainium checks for updates in the background and notifies you when a release is available. To also get prereleases, turn on **Include prereleases** in the app's settings in Obtainium.
+
+### Download the APK
+
+Open the [latest release](https://github.com/flexibuckets/flexibuckets/releases/latest) on the phone, download `flexibuckets-android-<version>.apk` and open it. Android asks once to allow your browser to install apps. To update, install the APK from a newer release over the old one. Your pairing and backups are kept.
+
+### Check the signature
+
+Every release APK is signed with the same FlexiBuckets key, so an update installs over the previous version. Its SHA-256 certificate fingerprint is:
+
+```
+87:1D:BC:72:66:34:39:5E:96:AC:96:35:9D:0D:0F:70:85:0A:B2:A7:69:A3:84:4B:4B:0C:C9:4B:7B:DC:60:76
+```
+
+To check a downloaded APK, run `apksigner verify --print-certs flexibuckets-android-<version>.apk` from the Android SDK build tools and compare the `SHA-256 digest` line. Builds made from source or from a pull request use a different key, so Android refuses them as an update to a release install. Uninstall the app first to switch between them. Uninstalling removes the pairing, so pair the phone again afterwards.
+
+### Build from source
+
+To build the app yourself, follow [the Android build steps](https://github.com/flexibuckets/flexibuckets/blob/main/mobile/TESTING_ANDROID.md) in the repository.
 
 ## Pair your phone
 
@@ -34,6 +57,7 @@ With **Full app access**, the phone works like the web app: you can browse, prev
 ## Requirements
 
 - Use HTTPS for the server. Plain HTTP is accepted only for home-network addresses such as `192.168.x.x`, `10.x.x.x` or a `.local` name.
+- If the app shows *Can't reach your FlexiBuckets server*, the phone got no answer within 20 seconds. Check that the phone is on the same network as the server, or that the server is running and its firewall allows the port, then tap **Retry**.
 - Files download straight from your S3 storage, so the storage endpoint must be reachable from the phone. A bucket on a private network the phone cannot reach shows *Can't reach this bucket's storage from this phone*.
 
 ## Disconnect

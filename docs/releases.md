@@ -3,14 +3,14 @@
 ## Publish a version
 
 1. Set [version.txt](../version.txt) to a new version such as `2.0.02` or `2.1.0-rc.1`. Omit the leading `v`. Use the exact patch digits for Docker and GitHub. The updater treats `2.0.01` and `2.0.1` as equal, so the workflow blocks publishing both spellings. Check the [upgrade guide](upgrade-v2.md) and record the desktop soak results before tagging a release.
-2. Open a pull request to `main`. **PR Build Check** runs web and Go tests, PostgreSQL and S3 integration tests, the site build, Playwright, the Linux AMD64 image build and the v1 upgrade test. **Desktop backup builds** checks Windows, macOS and Linux. Both workflows can also run manually.
-3. Merge when checks pass. **Build and Push Docker Image** reruns both workflows on the merged commit. It loads the tested image, verifies its embedded version and publishes only if that commit is still the tip of `main`.
-4. Check the image tags on Docker Hub and the generated GitHub release notes. The server update checker reads the latest stable GitHub release. The three desktop builds remain downloadable Actions artifacts. The macOS bundle is unsigned and unnotarized.
+2. Open a pull request to `main`. **PR Build Check** runs web and Go tests, PostgreSQL and S3 integration tests, the site build, Playwright, the Linux AMD64 image build and the v1 upgrade test. **Desktop backup builds** checks Windows, macOS and Linux. **Android app build** runs the mobile tests and builds a debug-signed APK when `mobile/` or `version.txt` changes. All three workflows can also run manually.
+3. Merge when checks pass. **Build and Push Docker Image** reruns the checks and desktop builds on the merged commit, and builds the Android app signed with the release key. It loads the tested image, verifies its embedded version and publishes only if that commit is still the tip of `main`.
+4. Check the image tags on Docker Hub, the generated GitHub release notes and the attached `flexibuckets-android-<version>.apk`. The server update checker reads the latest stable GitHub release. [Obtainium](https://obtainium.imranr.dev) reads the same releases to update the Android app. The three desktop builds remain downloadable Actions artifacts. The macOS bundle is unsigned and unnotarized.
 
 | Push to `main` | Docker Hub tags on `flexibuckets/flexibuckets` | GitHub |
 | --- | --- | --- |
-| New stable version | First six SHA characters, version and `latest` | Create `v<version>` at the tested SHA and mark it latest |
-| New prerelease | First six SHA characters and version | Create a prerelease and keep the previous stable release latest |
+| New stable version | First six SHA characters, version and `latest` | Create `v<version>` at the tested SHA with the signed APK and mark it latest |
+| New prerelease | First six SHA characters and version | Create a prerelease with the signed APK and keep the previous stable release latest |
 | Version tag already exists | First six SHA characters, plus `latest` for stable builds | Preserve the existing tag, versioned image and release |
 
 Pin `APP_VERSION` to the numbered image for reproducible installs. A stable push without a version bump can move `latest` ahead of that image. Bump the version for changes that should reach pinned installations. Let the workflow create the Git tag.
@@ -25,12 +25,28 @@ Pin `APP_VERSION` to the numbered image for reproducible installs. A stable push
 
 Before the SSH update, back up the database and encryption key, set the desired `APP_VERSION` on the host and ensure its dependencies are running. Use the [migration procedure](upgrade-v2.md) for a v1 server.
 
+## Android app version and signing
+
+The app's version is `version.txt`, so the APK on release `v2.0.01` reports version `2.0.01`. [app.config.js](../mobile/app.config.js) also derives Android's version code from it: major, minor and patch each get two digits, then `999` for a final release or the prerelease number. `2.1.0-rc.2` becomes `20100002`, which is lower than `2.1.0`'s `20100999`. Android installs an update only when the version code goes up, so the minor and patch numbers must stay below 100.
+
+Release APKs are signed by [plugins/release-signing.js](../mobile/plugins/release-signing.js) when `FB_ANDROID_KEYSTORE` and its passwords are in the environment. Other builds use the debug key. The release job checks the APK's certificate against [release-cert-sha256.txt](../mobile/release-cert-sha256.txt) and stops if it differs.
+
+Every release must use the same key. If the key is lost, phones can't update the app: each user would have to uninstall it, which removes the pairing, and install the new one. Keep the keystore and its password in a password manager or another offline backup, separate from GitHub. To change the key on purpose, update `release-cert-sha256.txt` and the fingerprint in the [mobile app guide](../content/docs/guides/mobile-app.mdx), and tell users to reinstall.
+
+To sign a local build with the release key, set the same variables the workflow uses, then build:
+
+```bash
+export FB_ANDROID_KEYSTORE=/path/to/flexibuckets-release.jks FB_ANDROID_KEYSTORE_PASSWORD=... FB_ANDROID_KEY_ALIAS=flexibuckets FB_ANDROID_KEY_PASSWORD=...
+cd mobile && bunx expo prebuild --platform android --clean && cd android && ./gradlew assembleRelease
+```
+
 ## Repository credentials and recovery
 
 - Docker Hub uses `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` with push access to the image repository. The publishing job uses GitHub's built-in token with `contents: write` to create releases.
 - R2 uses `CF_ACCOUNT_ID`, `CF_BUCKET_NAME`, `CF_ACCESS_KEY_ID` and `CF_SECRET_ACCESS_KEY`. Use a matching [R2 S3 credential pair](https://developers.cloudflare.com/r2/api/s3/tokens/) with object write permission on the installer bucket. After a credential change, rerun **Deploy to CDN** on `main`.
 - SSH uses `SSH_HOST`, `SSH_USERNAME` and `SSH_KEY` on port 22. The remote account needs Docker Compose access.
+- The Android release key uses `ANDROID_KEYSTORE_BASE64` (the keystore file, base64-encoded on one line), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Without them the release job fails and nothing is published.
 
-If publication fails, inspect the Docker tags and GitHub release first. Rerun the failed job for the current `main` tip. If the tested image artifact has expired after two days, rerun all jobs to rebuild and retest it. If a Git tag exists without a release, verify the tag and image before creating the missing release from that tag.
+If publication fails, inspect the Docker tags and GitHub release first. A new release is never created without its APK: if the Android build failed, fix it and rerun the failed jobs. Rerun the failed job for the current `main` tip. If the tested image artifact has expired after two days, rerun all jobs to rebuild and retest it. If a Git tag exists without a release, verify the tag and image before creating the missing release from that tag.
 
 Run `bash scripts/test/release.sh` locally to exercise the release decisions with simulated Git, Docker and GitHub commands. It never publishes anything.

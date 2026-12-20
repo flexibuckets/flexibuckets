@@ -16,6 +16,9 @@ GITHUB_SERVER_URL=https://github.com
 tip=$GITHUB_SHA
 existing=false
 other_tag=
+ANDROID_APK_DIR=$tmp/android
+mkdir -p "$ANDROID_APK_DIR"
+apk() { touch "$ANDROID_APK_DIR/flexibuckets-android-$1.apk"; }
 git() {
   case "$1" in
     rev-parse) echo "$GITHUB_SHA" ;;
@@ -52,18 +55,23 @@ for bad in '' '1.1.7' '2.01.0' '2.0.00' '2.0.001' '2.1' '2.0.0-' '2.0.0:latest' 
 done
 expected=2.0.01
 echo "$expected" > version.txt
+# A new release needs the signed APK for Obtainium. Without it, nothing is published.
+if publish > output 2>&1; then exit 1; fi
+if grep -Eq 'release create|flexibuckets/flexibuckets:' output; then exit 1; fi
+apk 2.0.01
 publish > output
 assert_output "$GITHUB_REPOSITORY:2.0.01"
 assert_output "$GITHUB_REPOSITORY:latest"
-grep -Fq "release create v2.0.01 --target $GITHUB_SHA --title v2.0.01 --generate-notes --latest " output
+grep -Fq "release create v2.0.01 $ANDROID_APK_DIR/flexibuckets-android-2.0.01.apk --target $GITHUB_SHA --title v2.0.01 --generate-notes --latest " output
 
 expected=2.0.1
 echo "$expected" > version.txt
+apk 2.0.1
 publish > output
 assert_output "$GITHUB_REPOSITORY:abc123"
 assert_output "$GITHUB_REPOSITORY:2.0.1"
 assert_output "$GITHUB_REPOSITORY:latest"
-grep -Fq "release create v2.0.1 --target $GITHUB_SHA --title v2.0.1 --generate-notes --latest " output
+grep -Fq "release create v2.0.1 $ANDROID_APK_DIR/flexibuckets-android-2.0.1.apk --target $GITHUB_SHA --title v2.0.1 --generate-notes --latest " output
 
 other_tag=v2.0.01
 if publish > output 2>&1; then exit 1; fi
@@ -78,6 +86,7 @@ if grep -Eq 'release create|:2\.0\.1$' output; then exit 1; fi
 existing=false
 expected=2.1.0-rc.1
 echo "$expected" > version.txt
+apk 2.1.0-rc.1
 publish > output
 assert_output "$GITHUB_REPOSITORY:2.1.0-rc.1"
 grep -Fq -- '--prerelease --latest=false' output

@@ -1,8 +1,8 @@
 # Android phone test
 
-Use an Android phone to check that pairing, browsing and downloading work on a real device. The phone app is browse and download only. Use a test server built from the branch under test, with a disposable bucket. Avoid personal or production files.
+Use an Android phone to check that pairing, browsing, previews, uploads and backups work on a real device. Use a test server built from the branch under test, with a disposable bucket. Avoid personal or production files.
 
-The app is not published. You build it from `mobile/` and install it on the phone over USB.
+Released versions are published on GitHub releases (see the [mobile app guide](../content/docs/guides/mobile-app.mdx)). To test a branch, build the app from `mobile/` and install it over USB, or download the `flexibuckets-android` APK from the pull request's **Android app build** check. Both are signed with the debug key, so uninstall a release install first: Android refuses to replace an app signed with a different key.
 
 ## Build and install
 
