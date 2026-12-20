@@ -100,8 +100,13 @@ func TestStats(t *testing.T) {
 		u.Teams.Member != 1 || u.Teams.Owned != 0 {
 		t.Fatalf("activity = %+v", u)
 	}
-	if len(u.PerBucket) != 2 || u.PerBucket[0].Name != "photos" || u.PerBucket[0].Files != 3 || u.PerBucket[0].Bytes != 1300 ||
-		u.PerBucket[1].Bytes != 0 {
+	// Both buckets can be created in the same millisecond, so their order isn't fixed: find them by name.
+	byName := map[string]stats.Bucket{}
+	for _, b := range u.PerBucket {
+		byName[b.Name] = b
+	}
+	if len(u.PerBucket) != 2 || byName["photos"].Files != 3 || byName["photos"].Bytes != 1300 ||
+		byName["docs"].Files != 1 || byName["docs"].Bytes != 0 {
 		t.Fatalf("per bucket = %+v", u.PerBucket)
 	}
 	empty, err := svc.User(ctx, "nobody")

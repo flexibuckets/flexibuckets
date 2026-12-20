@@ -29,7 +29,7 @@ Save both securely. The hexadecimal password can be used directly in the databas
    | `POSTGRES_PASSWORD` | The generated hexadecimal password |
    | `ENCRYPTION_KEY` | The generated base64 key |
    | `PUBLIC_URL` | `https://files.example.com` |
-   | `APP_VERSION` | A published image tag, such as `2.0.01` |
+   | `APP_VERSION` | A published image tag, such as `2.0.02` |
 
 4. In **Domains**, add `files.example.com` for the `app` service, with path `/` and container port `3000`. Enable HTTPS and select the Let's Encrypt certificate option if using its public certificate service.
 5. Deploy the service and check the logs. Redeploy after changing the domain configuration so Dokploy applies the proxy labels. Open `https://files.example.com` and create the first administrator account promptly.
