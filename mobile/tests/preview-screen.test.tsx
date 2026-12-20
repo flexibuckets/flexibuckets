@@ -1,4 +1,4 @@
-import { fireEvent, render } from "@testing-library/react-native";
+import { act, fireEvent, render } from "@testing-library/react-native";
 import type { File } from "../src/api/types";
 import { Preview } from "../src/features/preview";
 
@@ -39,4 +39,50 @@ test("closing an unsupported preview fetches no storage link and creates no tran
   expect(close).toHaveBeenCalled();
   expect(mockPreview).not.toHaveBeenCalled();
   expect(mockDownload).not.toHaveBeenCalled();
+});
+
+describe("image preview loading", () => {
+  const image = async () => {
+    mockPreview.mockResolvedValue({ url: "https://storage.example.test/image" });
+    const screen = await render(<Preview file={file} close={jest.fn()} />);
+    return { screen, img: screen.getByTestId("preview-image") };
+  };
+
+  test("shows a spinner until the image has loaded", async () => {
+    const { screen, img } = await image();
+    expect(screen.getByLabelText("Loading preview")).toBeTruthy();
+    await fireEvent(img, "load");
+    expect(screen.queryByLabelText("Loading preview")).toBeNull();
+  });
+
+  test("says the image can't be shown when it fails to load", async () => {
+    const { screen, img } = await image();
+    await fireEvent(img, "error");
+    expect(screen.getByText("Preview unavailable")).toBeTruthy();
+    expect(screen.queryByLabelText("Loading preview")).toBeNull();
+  });
+
+  test("keeps a loaded image after the timeout would have fired", async () => {
+    jest.useFakeTimers();
+    try {
+      const { screen, img } = await image();
+      await fireEvent(img, "load");
+      await act(() => { jest.advanceTimersByTime(30_000); });
+      expect(screen.queryByText("Preview unavailable")).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("gives up when storage never answers", async () => {
+    jest.useFakeTimers();
+    try {
+      const { screen } = await image();
+      await act(() => { jest.advanceTimersByTime(30_000); });
+      expect(screen.getByText("Preview unavailable")).toBeTruthy();
+      expect(screen.getByText(/took too long/)).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

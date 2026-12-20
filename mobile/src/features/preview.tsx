@@ -27,6 +27,28 @@ function Player({ url }: { url: string }) {
   return <VideoView player={player} style={{ flex: 1 }} nativeControls />;
 }
 
+// Android's image loader has no timeout of its own: storage that drops the
+// connection leaves the preview blank for minutes. Give up after this long.
+export const IMAGE_TIMEOUT_MS = 30_000;
+
+function Picture({ url, fail }: { url: string; fail: (message: string) => void }) {
+  const [loaded, setLoaded] = useState(false);
+  const t = useTheme();
+  useEffect(() => setLoaded(false), [url]);
+  useEffect(() => {
+    if (loaded) return;
+    const timer = setTimeout(() => fail("The image took too long to load. Check your connection and try again."), IMAGE_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [url, fail, loaded]);
+  return <View style={{ flex: 1 }}>
+    <Image testID="preview-image" style={{ flex: 1 }} resizeMode="contain" source={{ uri: url }}
+      onLoad={() => setLoaded(true)} onError={() => fail("Can’t display this image.")} />
+    {!loaded && <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center" }}>
+      <ActivityIndicator accessibilityLabel="Loading preview" color={t.accent} />
+    </View>}
+  </View>;
+}
+
 function Pdf({ url }: { url: string }) {
   const [page, setPage] = useState(0);
   const [doc, setDoc] = useState("");
@@ -101,8 +123,7 @@ export function Preview({ file, close }: { file: RemoteFile; close: () => void }
               <Text selectable style={{ color: t.text, fontFamily: "monospace", lineHeight: 21 }}>{text}</Text>
             </ScrollView>
           : !url ? <ActivityIndicator color={t.accent} />
-          : kind === "image" ? <Image style={{ flex: 1 }} resizeMode="contain" source={{ uri: url }}
-              onError={() => setError("Can’t display this image.")} />
+          : kind === "image" ? <Picture url={url} fail={setError} />
           : kind === "pdf" ? <Pdf url={url} /> : <Player url={url} />}
       </View>
       <View style={{ padding: 20, gap: 16, backgroundColor: t.card }}>
