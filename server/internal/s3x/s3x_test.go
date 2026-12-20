@@ -3,12 +3,39 @@ package s3x
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/minio/minio-go/v7"
 )
+
+func TestVerifyDetectsContentsWithOneKey(t *testing.T) {
+	for _, key := range []string{"", "nested/photo.jpg", "empty-folder/"} {
+		t.Run("key="+key, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				q := r.URL.Query()
+				if r.Method != "GET" || q.Get("max-keys") != "1" || q.Get("delimiter") != "" {
+					t.Errorf("unexpected list request: %s %s", r.Method, r.URL.Path)
+				}
+				w.Header().Set("Content-Type", "application/xml")
+				fmt.Fprint(w, "<ListBucketResult>")
+				if key != "" {
+					fmt.Fprintf(w, "<Contents><Key>%s</Key><Size>0</Size></Contents>", key)
+				}
+				fmt.Fprint(w, "</ListBucketResult>")
+			}))
+			defer srv.Close()
+			has, err := Verify(context.Background(), Conn{Endpoint: srv.URL, Bucket: "photos", Region: "us-east-1", AccessKey: "test", SecretKey: "test"})
+			if err != nil || has != (key != "") {
+				t.Fatalf("hasObjects=%v err=%v", has, err)
+			}
+		})
+	}
+}
 
 func TestNormaliseEndpoint(t *testing.T) {
 	ok := map[string]string{

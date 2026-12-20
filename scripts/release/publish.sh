@@ -33,6 +33,13 @@ if [[ $version =~ ^(2\.[0-9]+\.)(0?)([1-9])(-.*)?$ ]]; then
   fi
 fi
 
+# Each release carries the signed Android app, which Obtainium installs and updates.
+apk="${ANDROID_APK_DIR:-}/flexibuckets-android-$version.apk"
+if ! git show-ref --verify --quiet "refs/tags/$tag" && [[ ! -f $apk ]]; then
+  echo "The signed Android app $apk is missing." >&2
+  exit 1
+fi
+
 # Keep the six-character tag used by the v1 installer.
 publish_image "${GITHUB_SHA:0:6}"
 if git show-ref --verify --quiet "refs/tags/$tag"; then
@@ -43,9 +50,11 @@ else
   if [[ $version == *-* ]]; then
     flags=(--prerelease --latest=false)
   fi
-  gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" \
+  gh release create "$tag" "$apk" --target "$GITHUB_SHA" --title "$tag" \
     --generate-notes "${flags[@]}" \
-    --notes "Docker Hub image: \`$repo:$version\`. For a pinned installation, back up PostgreSQL and the encryption key, set \`APP_VERSION=$version\` and redeploy. [Upgrade from v1]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$tag/docs/upgrade-v2.md)."
+    --notes "Docker Hub image: \`$repo:$version\`. For a pinned installation, back up PostgreSQL and the encryption key, set \`APP_VERSION=$version\` and redeploy. [Upgrade from v1]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$tag/docs/upgrade-v2.md).
+
+Android app: \`$(basename "$apk")\`. Install it, or add this repository to [Obtainium](https://obtainium.imranr.dev) to get updates. [Mobile app guide](https://flexibuckets.com/docs/guides/mobile-app)."
 fi
 if [[ $version != *-* ]]; then
   publish_image latest

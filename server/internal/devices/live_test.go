@@ -107,7 +107,7 @@ func TestDeviceBackupLive(t *testing.T) {
 	f := files.NewService(files.NewPGStore(pool), b, files.Options{Audit: a, Logger: log, MultipartThreshold: 6 << 20, MinPartSize: 5 << 20})
 	ts := httptest.NewServer(server.New(server.Deps{Auth: auth.NewHandler(authSvc, auth.HTTPOptions{Logger: log}),
 		Buckets: buckets.NewHandler(b, buckets.HTTPOptions{Logger: log}), Files: files.NewHandler(f, files.HTTPOptions{Logger: log}),
-		Devices: devices.NewHandler(pool, b, f, a, log, false), Logger: log}))
+		Devices: devices.NewHandler(pool, b, f, a, log, false).WithPublicURL(func() string { return "https://files.example.test" }), Logger: log}))
 	defer ts.Close()
 	request := func(method, path string, body any, token string, withSession bool, want int) []byte {
 		t.Helper()
@@ -138,9 +138,13 @@ func TestDeviceBackupLive(t *testing.T) {
 		return out
 	}
 	var pairing struct {
-		Code string `json:"code"`
+		Code   string `json:"code"`
+		Server string `json:"server"`
 	}
 	_ = json.Unmarshal(request("POST", "/api/v2/devices/pairings", nil, "", true, 201), &pairing)
+	if pairing.Server != "https://files.example.test" {
+		t.Fatalf("pairing server = %q, want the public URL", pairing.Server)
+	}
 	anon, _ := backup.NewAPI(ts.URL, "", true, 0)
 	token, err := anon.Pair(ctx, pairing.Code, "Laptop", "windows")
 	if err != nil {

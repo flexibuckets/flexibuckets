@@ -172,7 +172,7 @@ func (f *fakeS3) Walk(_ context.Context, _ s3x.Conn, fn func(s3x.ObjectInfo) boo
 // okBuckets accepts any connection, so buckets can be created without S3.
 type okBuckets struct{}
 
-func (okBuckets) Verify(context.Context, s3x.Conn) error             { return nil }
+func (okBuckets) Verify(context.Context, s3x.Conn) (bool, error)     { return false, nil }
 func (okBuckets) Usage(context.Context, s3x.Conn) (s3x.Usage, error) { return s3x.Usage{}, nil }
 func (okBuckets) SetCORS(context.Context, s3x.Conn, []string) error  { return nil }
 
@@ -603,6 +603,24 @@ func TestRenameMoveListAndAccess(t *testing.T) {
 	}
 }
 
+func TestImportContinuesPastFolderMarkers(t *testing.T) {
+	e := newPG(t, files.Options{ImportLimit: 1})
+	e.s3.put("a//empty/", "")
+	e.s3.put("z/file.txt", "hello")
+	first, err := e.svc.Import(e.ctx, alice, e.bucket)
+	if err != nil || !first.Truncated || first.Folders != 2 || first.Files != 0 {
+		t.Fatalf("first batch: %+v, %v", first, err)
+	}
+	second, err := e.svc.Import(e.ctx, alice, e.bucket)
+	if err != nil || second.Truncated || second.Folders != 1 || second.Files != 1 || second.Bytes != 5 {
+		t.Fatalf("second batch: %+v, %v", second, err)
+	}
+	again, err := e.svc.Import(e.ctx, alice, e.bucket)
+	if err != nil || again.Truncated || again.Files != 0 || again.Folders != 0 || again.Skipped != 2 || e.userTotal("alice") != "5" {
+		t.Fatalf("repeat sync: %+v, %v", again, err)
+	}
+}
+
 func TestDeleteFolderZipAndImport(t *testing.T) {
 	e := newPG(t, files.Options{})
 	top, _, _ := e.svc.EnsureFolder(e.ctx, alice, e.bucket, nil, "Trip")
@@ -683,7 +701,7 @@ func TestDeleteFolderZipAndImport(t *testing.T) {
 	if len(l.Files) != 1 || l.Files[0].Type != "text/plain" || l.Files[0].Key != "imported/a.txt" {
 		t.Fatalf("imported files = %+v", l.Files)
 	}
-	if again, _ := e.svc.Import(e.ctx, alice, e.bucket); again.Files != 0 || again.Skipped != 5 {
+	if again, _ := e.svc.Import(e.ctx, alice, e.bucket); again.Files != 0 || again.Skipped != 6 {
 		t.Fatalf("second import = %+v", again)
 	}
 	if _, err := e.svc.Import(e.ctx, bob, e.bucket); !errors.Is(err, files.ErrForbidden) {

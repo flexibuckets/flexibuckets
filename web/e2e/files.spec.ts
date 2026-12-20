@@ -190,7 +190,7 @@ test("buckets, uploads, file actions, preview, trash, search and public links", 
   const settingsNav = page.getByRole("navigation", { name: "Settings" });
   await settingsNav.getByRole("link", { name: "devices" }).click();
   await page.getByRole("button", { name: "Generate pairing code" }).click();
-  const pairingPanel = page.getByRole("heading", { name: "Pair a desktop" }).locator("..");
+  const pairingPanel = page.getByRole("heading", { name: "Pair a device" }).locator("..");
   const code = await pairingPanel.getByRole("status").textContent();
   const paired = await page.request.post("/api/v2/device/pair", { data: { code, name: "Test laptop", platform: "windows" } });
   expect(paired.status()).toBe(201);

@@ -301,7 +301,7 @@ describe("file browser", () => {
     await screen.findByText("small.png");
     await user.click(screen.getByRole("button", { name: "Grid view" }));
     expect(localStorage.getItem("fb-view")).toBe("grid");
-    const imgs = document.querySelectorAll("img");
+    const imgs = screen.getByRole("main").querySelectorAll("img");
     expect(imgs).toHaveLength(1);
     expect(imgs[0]).toHaveAttribute("src", "/api/v2/files/i1/download?redirect=1&inline=1");
     expect(imgs[0]).toHaveAttribute("loading", "lazy");

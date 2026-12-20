@@ -17,7 +17,7 @@ export function Home() {
         </span>
         <h2 className="font-serif text-[19px] font-medium">Connect your first bucket</h2>
         <p className="max-w-md text-sm text-muted">
-          Add an S3-compatible bucket (R2, B2, MinIO, AWS…) and your files show up here.
+          Connect an S3-compatible bucket, then choose whether to sync its existing files and folders.
         </p>
         <Button className="mt-3" onClick={openConnect}>
           Connect a bucket

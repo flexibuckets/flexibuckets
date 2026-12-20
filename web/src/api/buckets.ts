@@ -18,6 +18,8 @@ export type Bucket = {
   region: string;
   provider?: S3Provider;
   accessKeyHint: string;
+  /** Returned only by createBucket, from the connection-time listing. */
+  hasObjects?: boolean;
   access: Access;
   team: { id: string; name: string } | null;
   createdAt: string;
@@ -59,6 +61,18 @@ export async function verifyBucket(input: BucketInput): Promise<void> {
 
 export async function createBucket(input: BucketInput): Promise<{ bucket: Bucket; cors: CORSResult }> {
   return api<{ bucket: Bucket; cors: CORSResult }>("/buckets", { method: "POST", body: input });
+}
+
+export type ImportReport = {
+  importedFiles: number;
+  importedFolders: number;
+  importedBytes: number;
+  skipped: number;
+  truncated: boolean;
+};
+
+export function importBucket(id: string, signal: AbortSignal): Promise<ImportReport> {
+  return api<ImportReport>(`/buckets/${encodeURIComponent(id)}/import`, { method: "POST", signal });
 }
 
 export async function updateBucket(id: string, patch: BucketPatch): Promise<Bucket> {

@@ -10,6 +10,9 @@ export default defineConfig({
   site: "https://flexibuckets.com",
   integrations: [starlight({
     title: "FlexiBuckets",
+    logo: { src: "../web/src/assets/logo.png", replacesTitle: true },
+    favicon: "/favicon.png",
+    customCss: ["./src/brand.css"],
     sidebar: sidebarFromMeta(docsDir),
   })],
 });

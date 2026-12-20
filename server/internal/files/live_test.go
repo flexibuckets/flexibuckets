@@ -116,9 +116,16 @@ func TestLiveUploadsAgainstRealS3(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if v.HasObjects == nil || !*v.HasObjects {
+		t.Fatal("connecting should detect existing/old.txt")
+	}
 	const mib = 1 << 20
 	svc := files.NewService(files.NewPGStore(pool), bkt, files.Options{Audit: audit.NewPG(pool, quiet), Logger: quiet,
 		MultipartThreshold: 6 * mib, MinPartSize: 5 * mib})
+	before, err := svc.List(ctx, alice.UserID, v.ID, nil, "", 0)
+	if err != nil || len(before.Folders)+len(before.Files) != 0 {
+		t.Fatalf("connecting should not import anything without consent: %+v, %v", before, err)
+	}
 
 	// Single PUT straight to S3.
 	folder, _, err := svc.EnsureFolder(ctx, alice, v.ID, nil, "Notes/2026")
