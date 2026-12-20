@@ -2,7 +2,7 @@
 
 ## Publish a version
 
-1. Set [version.txt](../version.txt) to a new version such as `2.0.02` or `2.1.0-rc.1`. Omit the leading `v`. Use the exact patch digits for Docker and GitHub. The updater treats `2.0.01` and `2.0.1` as equal, so the workflow blocks publishing both spellings. Check the [upgrade guide](upgrade-v2.md) and record the desktop soak results before tagging a release.
+1. Set [version.txt](../version.txt) to a new version such as `2.0.03` or `2.1.0-rc.1`. Omit the leading `v`. Use the exact patch digits for Docker and GitHub. The updater treats `2.0.01` and `2.0.1` as equal, so the workflow blocks publishing both spellings. Check the [upgrade guide](upgrade-v2.md) and record the desktop soak results before tagging a release.
 2. Open a pull request to `main`. **PR Build Check** runs web and Go tests, PostgreSQL and S3 integration tests, the site build, Playwright, the Linux AMD64 image build and the v1 upgrade test. **Desktop backup builds** checks Windows, macOS and Linux. **Android app build** runs the mobile tests and builds a debug-signed APK when `mobile/` or `version.txt` changes. All three workflows can also run manually.
 3. Merge when checks pass. **Build and Push Docker Image** reruns the checks and desktop builds on the merged commit, and builds the Android app signed with the release key. It loads the tested image, verifies its embedded version and publishes only if that commit is still the tip of `main`.
 4. Check the image tags on Docker Hub, the generated GitHub release notes and the attached `flexibuckets-android-<version>.apk`. The server update checker reads the latest stable GitHub release. [Obtainium](https://obtainium.imranr.dev) reads the same releases to update the Android app. The three desktop builds remain downloadable Actions artifacts. The macOS bundle is unsigned and unnotarized.
@@ -27,7 +27,7 @@ Before the SSH update, back up the database and encryption key, set the desired 
 
 ## Android app version and signing
 
-The app's version is `version.txt`, so the APK on release `v2.0.01` reports version `2.0.01`. [app.config.js](../mobile/app.config.js) also derives Android's version code from it: major, minor and patch each get two digits, then `999` for a final release or the prerelease number. `2.1.0-rc.2` becomes `20100002`, which is lower than `2.1.0`'s `20100999`. Android installs an update only when the version code goes up, so the minor and patch numbers must stay below 100.
+The app's version is `version.txt`, so the APK on release `v2.0.02` reports version `2.0.02`. [app.config.js](../mobile/app.config.js) also derives Android's version code from it: major, minor and patch each get two digits, then `999` for a final release or the prerelease number. `2.1.0-rc.2` becomes `20100002`, which is lower than `2.1.0`'s `20100999`. Android installs an update only when the version code goes up, so the minor and patch numbers must stay below 100.
 
 Release APKs are signed by [plugins/release-signing.js](../mobile/plugins/release-signing.js) when `FB_ANDROID_KEYSTORE` and its passwords are in the environment. Other builds use the debug key. The release job checks the APK's certificate against [release-cert-sha256.txt](../mobile/release-cert-sha256.txt) and stops if it differs.
 

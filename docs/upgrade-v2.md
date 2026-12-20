@@ -17,7 +17,7 @@ The v2 image runs the Go server and the embedded instance UI. Database migration
 ## Switch the image
 
 1. Update the Compose files to the v2 versions. Preserve the existing database connection, database volume name, deployment mode and encryption key. The bundled volume names remain `flexibuckets_postgres_data` for server mode and `flexibuckets_local_postgres_data` for local mode.
-2. Set `APP_VERSION=2.0.01` to the v2 image tag you intend to deploy. Set `PUBLIC_URL` to the old public URL, previously configured as `NEXT_PUBLIC_APP_URL`. The v2 server no longer needs `NEXTAUTH_SECRET` or `NEXTAUTH_URL`. Keep the old values in your secure rollback copy.
+2. Set `APP_VERSION=2.0.02` to the v2 image tag you intend to deploy. Set `PUBLIC_URL` to the old public URL, previously configured as `NEXT_PUBLIC_APP_URL`. The v2 server no longer needs `NEXTAUTH_SECRET` or `NEXTAUTH_URL`. Keep the old values in your secure rollback copy.
 3. Pull and start the new image.
 
    ```bash
