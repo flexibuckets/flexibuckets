@@ -1,5 +1,14 @@
 {
   "title": "Installation",
   "icon": "Download",
-  "pages": ["docker", "coolify", "dokploy", "local", "manual", "from-source", "upgrade"]
+  "pages": [
+    "docker",
+    "coolify",
+    "dokploy",
+    "local",
+    "manual",
+    "from-source",
+    "updates",
+    "upgrade"
+  ]
 }

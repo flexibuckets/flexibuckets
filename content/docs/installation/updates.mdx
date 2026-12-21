@@ -1,0 +1,43 @@
+---
+title: Keep Up to Date
+description: Upgrade FlexiBuckets from the app, or let it install new releases on its own.
+---
+
+Installs made with the Docker installer include an **updater** container. Admins see new releases in **Settings › Health** and can install one with **Upgrade**. The updater then:
+
+1. downloads the new `flexibuckets/flexibuckets` image,
+2. backs up the database to `backups/` in the install folder (the newest five are kept),
+3. sets `APP_VERSION` in `.env` and restarts the app, which runs its migrations,
+4. waits for the app's health check and puts the previous version back if the new one doesn't start.
+
+The page shows each step and reloads when the new version answers. The app is unavailable for about a minute.
+
+## Automatic upgrades
+
+Under **Updates**, turn on **Install new releases automatically** and pick an hour in UTC. The server checks during that hour and installs the latest stable release. Prereleases are never installed automatically. If a release fails to start, it is rolled back and not retried until a newer release is out.
+
+## Why a separate container
+
+v1 mounted the Docker socket into the app, so a hole in the app meant root on the host. In v2 only the updater has the socket, and it has no network. The app writes a version number to a volume they share. The updater accepts only a version newer than the one running and pulls only the official image.
+
+## Add the updater to an existing v2 install
+
+Installs from before v2.0.03 need the new Compose file and updater script:
+
+```bash
+cd /opt/flexibuckets
+git pull
+docker compose up -d
+```
+
+The updater runs `scripts/updater/updater.sh` from the install folder, so keep the Git checkout in place.
+
+## Coolify, Dokploy and other setups
+
+The platform Compose file has no updater. Admins still see new releases. Back up the database and encryption key, set `APP_VERSION` to the new version and redeploy. To upgrade by hand on the Docker install:
+
+```bash
+docker compose pull app && docker compose up -d app
+```
+
+Set `UPDATE_CHECK=false` to stop the server from asking GitHub for releases.

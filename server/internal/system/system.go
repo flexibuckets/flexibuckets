@@ -2,10 +2,11 @@
 //
 // v1's /api/health was public and listed memory, disk and Docker container
 // stats; v2's public health says only whether the server and database are
-// up, and the details are for admins. v1's in-app "update now" is not
-// ported: it needed the Docker socket mounted into the app, which is root
-// on the host for anyone who finds a hole in the app. Admins see whether a
-// release is out and how to update for their setup.
+// up, and the details are for admins. v1's in-app "update now" mounted the
+// Docker socket into the app, which is root on the host for anyone who finds
+// a hole in the app. v2 keeps the socket in a separate updater container and
+// asks it to upgrade through a shared folder (updater.go). Without the
+// updater, admins see whether a release is out and how to update.
 package system
 
 import (
@@ -23,6 +24,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flexibuckets/flexibuckets/server/internal/audit"
 	"github.com/flexibuckets/flexibuckets/server/internal/httpx"
 )
 
@@ -33,6 +35,11 @@ type Options struct {
 	DeploymentMode string
 	// UpdateCheck allows asking GitHub for the latest release.
 	UpdateCheck bool
+	// UpdaterDir is the folder shared with the updater container; empty
+	// when there is none.
+	UpdaterDir  string
+	Audit       audit.Logger
+	TrustProxy  bool
 	ReleasesURL string // tests
 	Client      *http.Client
 	Logger      *slog.Logger
@@ -62,6 +69,9 @@ func NewHandler(pool *pgxpool.Pool, o Options) *Handler {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
+	if o.Audit == nil {
+		o.Audit = audit.Nop{}
+	}
 	return &Handler{pool: pool, o: o, started: o.Now()}
 }
 
@@ -70,6 +80,7 @@ func (h *Handler) Routes(mux *http.ServeMux, requireAdmin func(http.Handler) htt
 	mux.HandleFunc("GET /api/health", h.health) // v1 path, for existing monitors
 	mux.Handle("GET /api/v2/admin/health", requireAdmin(http.HandlerFunc(h.details)))
 	mux.Handle("GET /api/v2/admin/updates", requireAdmin(http.HandlerFunc(h.updates)))
+	h.updaterRoutes(mux, requireAdmin)
 }
 
 func (h *Handler) ping(ctx context.Context) (time.Duration, error) {
@@ -134,6 +145,8 @@ type Release struct {
 	URL             string `json:"htmlUrl"`
 	CheckedAt       string `json:"checkedAt"`
 	HowToUpdate     string `json:"howToUpdate"`
+	// Updater says whether this server can upgrade itself.
+	Updater UpdaterStatus `json:"updater"`
 }
 
 func (h *Handler) howTo() string {
@@ -152,6 +165,7 @@ func (h *Handler) updates(w http.ResponseWriter, r *http.Request) {
 		httpx.ErrorCode(w, http.StatusBadGateway, "update_check_failed", "Could not reach GitHub to check for updates")
 		return
 	}
+	rel.Updater = h.Status()
 	httpx.JSON(w, http.StatusOK, map[string]any{"release": rel})
 }
 

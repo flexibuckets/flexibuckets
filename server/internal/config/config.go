@@ -54,6 +54,11 @@ type Config struct {
 	ServerIP string
 	// UpdateCheck lets admins check GitHub for a newer release.
 	UpdateCheck bool
+	// UpdaterDir is the folder shared with the updater container (the only
+	// one with the Docker socket). When set, admins can upgrade from the app
+	// and turn on automatic upgrades. Empty behind Coolify, Dokploy or a
+	// setup without the updater.
+	UpdaterDir string
 }
 
 func Load() (Config, error) {
@@ -123,6 +128,7 @@ func Load() (Config, error) {
 	c.TraefikServiceURL = env("TRAEFIK_SERVICE_URL", "http://app:"+port)
 	c.ServerIP = os.Getenv("SERVER_IP")
 	c.UpdateCheck = parseBool(env("UPDATE_CHECK", "true"))
+	c.UpdaterDir = os.Getenv("UPDATER_DIR")
 	return c, errors.Join(errs...)
 }
 

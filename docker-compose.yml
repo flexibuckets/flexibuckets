@@ -42,7 +42,7 @@ services:
     networks: [flexibuckets_network]
 
   app:
-    image: flexibuckets/flexibuckets:${APP_VERSION:-2.0.02}
+    image: flexibuckets/flexibuckets:${APP_VERSION:-2.0.03}
     user: "${APP_UID:-65532}:${DOCKER_GID:-65532}"
     container_name: flexibuckets_app
     restart: unless-stopped
@@ -53,8 +53,10 @@ services:
       TRAEFIK_DYNAMIC_DIR: /etc/traefik/dynamic
       TRAEFIK_SERVICE_URL: http://app:3000
       PORT: 3000
+      UPDATER_DIR: /updater
     volumes:
       - /etc/traefik/dynamic:/etc/traefik/dynamic:rw
+      - updater:/updater
     networks: [flexibuckets_network]
     labels:
       - traefik.enable=true
@@ -72,6 +74,27 @@ services:
     read_only: true
     security_opt: [no-new-privileges:true]
 
+  # Upgrades the app when an admin asks in Settings > Health, or at night when
+  # automatic upgrades are on. It is the only container with the Docker socket
+  # and has no network: the app hands it a version number through the shared
+  # updater volume, and it pulls only flexibuckets/flexibuckets images newer
+  # than the running one. See scripts/updater/updater.sh.
+  updater:
+    image: docker:28-cli
+    container_name: flexibuckets_updater
+    restart: unless-stopped
+    network_mode: none
+    entrypoint: ["sh", "/flexibuckets/scripts/updater/updater.sh"]
+    working_dir: /flexibuckets
+    environment:
+      APP_UID: ${APP_UID:-65532}
+      APP_GID: ${DOCKER_GID:-65532}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/flexibuckets
+      - updater:/updater
+    security_opt: [no-new-privileges:true]
+
 networks:
   flexibuckets_network:
     driver: bridge
@@ -79,3 +102,5 @@ networks:
 volumes:
   postgres_data:
     name: flexibuckets_postgres_data
+  updater:
+    name: flexibuckets_updater
