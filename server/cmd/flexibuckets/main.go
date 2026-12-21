@@ -192,6 +192,10 @@ func run(log *slog.Logger) error {
 			}
 		}}))
 
+	systemHTTP := system.NewHandler(pool, system.Options{Version: version, DeploymentMode: cfg.DeploymentMode,
+		UpdateCheck: cfg.UpdateCheck, UpdaterDir: cfg.UpdaterDir, Audit: baseAudit, TrustProxy: cfg.TrustProxy, Logger: log})
+	go systemHTTP.AutoUpgradeLoop(ctx, 10*time.Minute)
+
 	srv := &http.Server{
 		Addr: cfg.ListenAddr,
 		Handler: server.New(server.Deps{Auth: authHTTP, Buckets: bucketHTTP, Files: fileHTTP, Teams: teamHTTP, APIKeys: keyHTTP,
@@ -201,9 +205,8 @@ func run(log *slog.Logger) error {
 			Backup:   backupHTTP,
 			Devices:  devices.NewHandler(pool, bucketSvc, fileSvc, auditLog, log, cfg.TrustProxy).WithPublicURL(pub.URL),
 			Audit:    audit.NewHandler(pool, log),
-			System: system.NewHandler(pool, system.Options{Version: version, DeploymentMode: cfg.DeploymentMode,
-				UpdateCheck: cfg.UpdateCheck, Logger: log}),
-			Stats: stats.NewHandler(stats.NewService(pool, version, nil), log), Logger: log, Version: version, UI: web.Handler()}),
+			System:   systemHTTP,
+			Stats:    stats.NewHandler(stats.NewService(pool, version, nil), log), Logger: log, Version: version, UI: web.Handler()}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}

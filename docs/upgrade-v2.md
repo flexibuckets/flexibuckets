@@ -17,7 +17,7 @@ The v2 image runs the Go server and the embedded instance UI. Database migration
 ## Switch the image
 
 1. Update the Compose files to the v2 versions. Preserve the existing database connection, database volume name, deployment mode and encryption key. The bundled volume names remain `flexibuckets_postgres_data` for server mode and `flexibuckets_local_postgres_data` for local mode.
-2. Set `APP_VERSION=2.0.02` to the v2 image tag you intend to deploy. Set `PUBLIC_URL` to the old public URL, previously configured as `NEXT_PUBLIC_APP_URL`. The v2 server no longer needs `NEXTAUTH_SECRET` or `NEXTAUTH_URL`. Keep the old values in your secure rollback copy.
+2. Set `APP_VERSION=2.0.03` to the v2 image tag you intend to deploy. Set `PUBLIC_URL` to the old public URL, previously configured as `NEXT_PUBLIC_APP_URL`. The v2 server no longer needs `NEXTAUTH_SECRET` or `NEXTAUTH_URL`. Keep the old values in your secure rollback copy.
 3. Pull and start the new image.
 
    ```bash
@@ -33,7 +33,7 @@ The v2 image runs the Go server and the embedded instance UI. Database migration
 ## Notes
 
 - Private-network webhook destinations are blocked by default. If you trust those destinations, set `WEBHOOK_ALLOW_PRIVATE=true` and restart the app.
-- The app no longer manages Docker updates. Use your deployment platform or pull and recreate the app as above.
+- The app no longer holds the Docker socket. The Docker install adds a separate updater container that installs releases from **Settings › Health**, on request or automatically. On other platforms, pull and recreate the app as above.
 - For bundled Traefik, ensure the app’s configured UID/GID can write to `/etc/traefik/dynamic`. The app rewrites the saved domain route on startup. Preserve your certificate storage.
 - Server-mode Compose exposes the app through Traefik. If you previously connected directly to port 3000, configure a separate port mapping or use the HTTPS domain.
 - Deleted files may be moved to trash in v2. Their bytes remain in the bucket until purged. Restoring v1 after using v2 may expose trashed records again.

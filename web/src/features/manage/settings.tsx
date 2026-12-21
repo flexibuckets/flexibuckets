@@ -2,12 +2,13 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import type { User } from "@/api/auth";
-import { api, queryKeys } from "@/api/client";
+import { queryKeys } from "@/api/client";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { me } from "@/api/auth";
 import { formatBytes } from "@/lib/format";
 import { Action, confirmAction, Form, Loading, Page, Panel, Secret, useChange, useResource } from "./common";
 import { DevicesPage } from "./devices";
+import { Updates } from "./updates";
 
 type Key = { id: string; name: string; hint?: string; readOnly: boolean; expiresAt: string | null; expired: boolean; key?: string };
 type Hook = { id: string; url: string; events: string[]; description: string; enabled: boolean; secret?: string };
@@ -159,12 +160,10 @@ function Backups() {
 
 function Health() {
   const health = useResource<{ health: { status: string; version: string; uptimeSeconds: number; database: { status: string; sizeBytes?: number }; server: { goVersion: string } } }>("/admin/health");
-  const [release, setRelease] = useState<{ currentVersion: string; latestVersion: string; updateAvailable: boolean; howToUpdate: string }>();
   return <><Panel title="Health"><Loading pending={health.isPending} error={health.error}>{health.data && <>
     <p>{health.data.health.status} · {health.data.health.version} · {health.data.health.server.goVersion}</p>
     <p>Database {health.data.health.database.status} · {formatBytes(health.data.health.database.sizeBytes ?? 0)}</p>
-  </>}</Loading></Panel><Panel title="Updates"><Action onClick={() => void api<{ release: NonNullable<typeof release> }>("/admin/updates?force=1").then((r) => setRelease(r.release)).catch((e: Error) => toast.error(e.message))}>Check for updates</Action>
-    {release && <p>{release.updateAvailable ? `Version ${release.latestVersion} is available.` : `Current version ${release.currentVersion}.`} {release.howToUpdate}</p>}</Panel></>;
+  </>}</Loading></Panel><Updates /></>;
 }
 
 const sectionNames: Record<string, string> = { profile: "Profile", devices: "Devices", "api-keys": "API keys", webhooks: "Webhooks", instance: "Instance", email: "Email", backups: "Backups", health: "Health" };

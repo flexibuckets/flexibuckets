@@ -1,0 +1,35 @@
+# Copied into a temporary install folder by updater.sh as docker-compose.yml.
+services:
+  db:
+    image: postgres:16-alpine
+    env_file: .env
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d flexibuckets"]
+      interval: 2s
+      retries: 30
+  app:
+    image: flexibuckets/flexibuckets:${APP_VERSION:-2.0.01}
+    user: "65532:65532"
+    env_file: .env
+    environment:
+      DEPLOYMENT_MODE: local
+      UPDATER_DIR: /updater
+    volumes:
+      - updater:/updater
+    depends_on:
+      db:
+        condition: service_healthy
+  updater:
+    image: docker:28-cli
+    network_mode: none
+    entrypoint: ["sh", "/flexibuckets/scripts/updater/updater.sh"]
+    working_dir: /flexibuckets
+    environment:
+      POLL_SECONDS: 1
+      HEALTH_TIMEOUT: 150
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/flexibuckets
+      - updater:/updater
+volumes:
+  updater:

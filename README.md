@@ -29,7 +29,7 @@ After any install, open your URL, create the first account (it becomes the admin
 
 1. **New → Git source**: pick this repository and branch.
 2. Set the build strategy to **Compose**, **Base Directory** to `/`, and **Docker Compose Location** to `/docker-compose.platform.yml`.
-3. Under **Environment Variables**, set `POSTGRES_PASSWORD`, `ENCRYPTION_KEY`, `PUBLIC_URL` (for example `https://files.example.com`) and `APP_VERSION` (for example `2.0.02`).
+3. Under **Environment Variables**, set `POSTGRES_PASSWORD`, `ENCRYPTION_KEY`, `PUBLIC_URL` (for example `https://files.example.com`) and `APP_VERSION` (for example `2.0.03`).
 4. Under **Domains**, give the `app` service `https://files.example.com:3000`. The `:3000` tells Coolify which container port to use; visitors still use 443.
 5. Click **Deploy**.
 
@@ -116,8 +116,12 @@ To set it up by hand instead:
 
 ### Updating
 
+On the Docker install, admins can upgrade from **Settings › Health**, or turn on automatic upgrades there. A separate updater container backs up the database, installs the release and rolls back if it doesn't start. Installs from before 2.0.03 get the updater with `git pull && docker compose up -d` in `/opt/flexibuckets`. See [Keep Up to Date](content/docs/installation/updates.mdx).
+
+To update by hand, or on Coolify and Dokploy:
+
 1. Back up the database and keep your `ENCRYPTION_KEY`.
-2. Set `APP_VERSION=2.0.02` in `.env` or your deployment settings. Keep the leading zero in the patch number.
+2. Set `APP_VERSION=2.0.03` in `.env` or your deployment settings. Keep the leading zero in the patch number.
 3. Run `docker compose pull app && docker compose up -d --wait app` in the installation directory, or redeploy on Coolify or Dokploy. Migrations run automatically when the app starts.
 
 ## Android app

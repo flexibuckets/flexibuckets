@@ -2,6 +2,11 @@ name: Update configured v2 instance
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version to install, such as 2.0.03. Leave empty to re-pull the configured version.
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -13,16 +18,45 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - name: Recreate the app using the configured v2 image
+      - name: Check the version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$VERSION" ] && ! printf '%s\n' "$VERSION" | grep -Eq '^2\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "Expected a v2 version such as 2.0.03, got $VERSION" >&2
+            exit 1
+          fi
+      - name: Update the install folder and recreate the app
         uses: appleboy/ssh-action@v1.2.5
+        env:
+          VERSION: ${{ inputs.version }}
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USERNAME }}
           key: ${{ secrets.SSH_KEY }}
           port: 22
+          envs: VERSION
           script: |
             set -eu
             cd /opt/flexibuckets
+            SUDO=
+            [ "$(id -u)" = 0 ] || SUDO="sudo -n"
             docker compose config --images app | grep -Eq '^flexibuckets/flexibuckets:2\.'
+            if [ -n "$VERSION" ]; then
+              # Back up the database before changing anything.
+              $SUDO install -d -m 0700 backups
+              stamp=$(date -u +%Y%m%d-%H%M%S)
+              docker compose exec -T db sh -c 'pg_dump -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-flexibuckets}"' | gzip | $SUDO tee "backups/pre-$VERSION-$stamp.sql.gz" >/dev/null
+              # The new Compose file and updater script come with the release.
+              $SUDO git fetch --tags origin
+              $SUDO git checkout -q main
+              $SUDO git merge --ff-only -q "v$VERSION"
+              if grep -q '^APP_VERSION=' .env; then
+                $SUDO sed -i "s/^APP_VERSION=.*/APP_VERSION=$VERSION/" .env
+              else
+                echo "APP_VERSION=$VERSION" | $SUDO tee -a .env >/dev/null
+              fi
+            fi
             docker compose pull app
-            docker compose up -d --no-deps --wait --wait-timeout 120 app
+            docker compose up -d --wait --wait-timeout 180
+            docker compose ps --format '{{.Service}} {{.Image}} {{.Status}}'

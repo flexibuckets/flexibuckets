@@ -55,6 +55,7 @@ func TestAdminRoutes(t *testing.T) {
 	}))
 	defer gh.Close()
 
+	updaterDir := t.TempDir()
 	pub := site.New("http://env.test")
 	traefik := t.TempDir()
 	authSvc := auth.NewService(auth.NewPGStore(pool), auth.Options{Logger: quiet, PublicURLFn: pub.URL})
@@ -82,7 +83,8 @@ func TestAdminRoutes(t *testing.T) {
 	h := server.New(server.Deps{
 		Auth:     auth.NewHandler(authSvc, auth.HTTPOptions{Logger: quiet, PublicURLs: pub.Origins}),
 		Settings: settingsHTTP,
-		System:   system.NewHandler(pool, system.Options{Version: "2.0.0", UpdateCheck: true, ReleasesURL: gh.URL, Logger: quiet}),
+		System:   system.NewHandler(pool, system.Options{Version: "2.0.0", UpdateCheck: true, ReleasesURL: gh.URL, Logger: quiet,
+			UpdaterDir: updaterDir, Audit: lg}),
 		Audit:    audit.NewHandler(pool, quiet),
 		Backup:   backup.NewHandler(backup.NewService(pool, backup.Options{Cipher: cipher, Audit: lg, Logger: quiet})),
 		Logger:   quiet,
@@ -150,6 +152,50 @@ func TestAdminRoutes(t *testing.T) {
 		t.Fatalf("missing pinned version instructions: %q", how)
 	}
 	want(do(ben, "GET", "/api/v2/admin/updates", ""), 403)
+
+	// Upgrades go through the updater's folder, only to the latest release,
+	// and only while the updater's heartbeat is fresh.
+	if u := rel["updater"].(map[string]any); u["installed"] != true || u["running"] != false {
+		t.Fatalf("updater before heartbeat = %v", u)
+	}
+	want(do(ann, "POST", "/api/v2/admin/updates/apply", `{"version":"2.0.01"}`), 503)
+	beat := func(state string) {
+		b := `{"state":"` + state + `","version":"2.0.01","heartbeat":"` + time.Now().UTC().Format(time.RFC3339) + `"}`
+		if err := os.WriteFile(filepath.Join(updaterDir, "status.json"), []byte(b), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	beat("idle")
+	want(do(ann, "POST", "/api/v2/admin/updates/apply", `{"version":"2.0.00"}`), 409)
+	want(do(ann, "POST", "/api/v2/admin/updates/apply", `{"version":"../../etc"}`), 409)
+	want(do(ben, "POST", "/api/v2/admin/updates/apply", `{"version":"2.0.01"}`), 403)
+	want(do(ann, "POST", "/api/v2/admin/updates/apply", `{"version":"2.0.01"}`), 202)
+	if b, err := os.ReadFile(filepath.Join(updaterDir, "request")); err != nil || string(b) != "2.0.01\n" {
+		t.Fatalf("request = %q, %v", b, err)
+	}
+	want(do(ann, "POST", "/api/v2/admin/updates/apply", `{"version":"2.0.01"}`), 409) // still waiting
+	_ = os.Remove(filepath.Join(updaterDir, "request"))
+	beat("restarting")
+	if u := want(do(ann, "GET", "/api/v2/admin/updates/status", ""), 200)["updater"].(map[string]any); u["state"] != "restarting" || u["running"] != true {
+		t.Fatalf("status = %v", u)
+	}
+	want(do(ann, "POST", "/api/v2/admin/updates/apply", `{"version":"2.0.01"}`), 409) // busy
+	var upgrades int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM "AuditLog" WHERE "action" = 'SYSTEM_UPGRADE'`).Scan(&upgrades)
+	if upgrades != 1 {
+		t.Fatalf("SYSTEM_UPGRADE audit entries = %d", upgrades)
+	}
+
+	// Automatic upgrades: off by default, an hour in UTC.
+	if a := want(do(ann, "GET", "/api/v2/admin/updates/auto", ""), 200)["autoUpgrade"].(map[string]any); a["enabled"] != false || a["hour"] != float64(3) {
+		t.Fatalf("auto default = %v", a)
+	}
+	want(do(ann, "PUT", "/api/v2/admin/updates/auto", `{"enabled":true,"hour":24}`), 400)
+	want(do(ben, "PUT", "/api/v2/admin/updates/auto", `{"enabled":true,"hour":4}`), 403)
+	want(do(ann, "PUT", "/api/v2/admin/updates/auto", `{"enabled":true,"hour":4}`), 200)
+	if a := want(do(ann, "GET", "/api/v2/admin/updates/auto", ""), 200)["autoUpgrade"].(map[string]any); a["enabled"] != true || a["hour"] != float64(4) {
+		t.Fatalf("auto saved = %v", a)
+	}
 
 	// Domain: validation, saving, the Traefik route, the live URL.
 	want(do(ann, "PUT", "/api/v2/settings/domain", `{"domain":"not a domain"}`), 400)

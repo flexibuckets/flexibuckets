@@ -82,6 +82,8 @@ jobs:
         env:
           FB_V2_IMAGE: flexibuckets-v2:${{ github.sha }}
         run: bash scripts/test/upgrade.sh
+      - name: Test the updater container
+        run: bash scripts/test/updater.sh
       - name: Save the tested image for publication
         if: inputs.export-image
         run: docker save --output "$RUNNER_TEMP/image.tar" "flexibuckets-v2:$GITHUB_SHA"
