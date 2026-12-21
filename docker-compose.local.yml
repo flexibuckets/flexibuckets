@@ -20,7 +20,7 @@ services:
     networks: [flexibuckets_network]
 
   app:
-    image: flexibuckets/flexibuckets:${APP_VERSION:-2.0.03}
+    image: flexibuckets/flexibuckets:${APP_VERSION:-2.0.04}
     container_name: flexibuckets_app
     restart: unless-stopped
     env_file: .env

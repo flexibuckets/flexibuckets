@@ -27,7 +27,7 @@ Before the SSH update, back up the encryption key. Run it with a `version` to mo
 
 ## Android app version and signing
 
-The app's version is `version.txt`, so the APK on release `v2.0.03` reports version `2.0.03`. [app.config.js](../mobile/app.config.js) also derives Android's version code from it: major, minor and patch each get two digits, then `999` for a final release or the prerelease number. `2.1.0-rc.2` becomes `20100002`, which is lower than `2.1.0`'s `20100999`. Android installs an update only when the version code goes up, so the minor and patch numbers must stay below 100.
+The app's version is `version.txt`, so the APK on release `v2.0.04` reports version `2.0.04`. [app.config.js](../mobile/app.config.js) also derives Android's version code from it: major, minor and patch each get two digits, then `999` for a final release or the prerelease number. `2.1.0-rc.2` becomes `20100002`, which is lower than `2.1.0`'s `20100999`. Android installs an update only when the version code goes up, so the minor and patch numbers must stay below 100.
 
 Release APKs are signed by [plugins/release-signing.js](../mobile/plugins/release-signing.js) when `FB_ANDROID_KEYSTORE` and its passwords are in the environment. Other builds use the debug key. The release job checks the APK's certificate against [release-cert-sha256.txt](../mobile/release-cert-sha256.txt) and stops if it differs.
 

@@ -286,8 +286,11 @@ type domainView struct {
 	EnvURL       string `json:"envUrl"`       // PUBLIC_URL
 	// ManagedProxy is true when this server writes the bundled Traefik's
 	// route; otherwise your proxy (Coolify, Dokploy, Caddy...) routes it.
-	ManagedProxy bool         `json:"managedProxy"`
-	Proxy        *proxyResult `json:"proxy,omitempty"`
+	ManagedProxy bool `json:"managedProxy"`
+	// ServerIP is SERVER_IP, the server's public IPv4 address when known.
+	// The app offers free domains built from it (3-81-68-127.sslip.io).
+	ServerIP string       `json:"serverIp,omitempty"`
+	Proxy    *proxyResult `json:"proxy,omitempty"`
 	// CORS is the last update of the buckets' CORS rules.
 	CORS *CORSSyncState `json:"cors,omitempty"`
 }
@@ -299,7 +302,7 @@ type proxyResult struct {
 
 func (h *Handler) domainView(host string, https bool) domainView {
 	return domainView{Domain: host, HTTPS: https, URL: domainURL(host, https), EffectiveURL: h.o.Domain.Site.URL(),
-		EnvURL: h.o.Domain.Site.EnvURL(), ManagedProxy: h.o.Domain.TraefikDir != ""}
+		EnvURL: h.o.Domain.Site.EnvURL(), ManagedProxy: h.o.Domain.TraefikDir != "", ServerIP: h.o.Domain.ServerIP}
 }
 
 func (h *Handler) getDomain(w http.ResponseWriter, r *http.Request) {

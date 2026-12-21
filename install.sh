@@ -38,11 +38,51 @@ fi
 cd "$INSTALL_DIR"
 if [ ! -f docker-compose.yml ]; then echo "Compose file missing in $INSTALL_DIR" >&2; exit 1; fi
 
-printf 'Public domain (DNS must point to this server): ' >/dev/tty
-read -r domain </dev/tty
+ipv4_re='^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$'
+# The public IPv4 address, for the free domains and the app's DNS check.
+server_ip=
+for url in https://checkip.amazonaws.com https://api.ipify.org https://ifconfig.me/ip; do
+    ip=$(curl -fsS --max-time 5 "$url" 2>/dev/null | tr -d '[:space:]') || continue
+    if [[ "$ip" =~ $ipv4_re ]]; then server_ip=$ip; break; fi
+done
+if [ -z "$server_ip" ]; then
+    printf "Couldn't detect this server's public IPv4 address. Enter it, or leave empty to use your own domain: " >/dev/tty
+    read -r server_ip </dev/tty
+    if [ -n "$server_ip" ] && [[ ! "$server_ip" =~ $ipv4_re ]]; then
+        echo "That isn't an IPv4 address." >&2
+        exit 1
+    fi
+fi
+
+# Free wildcard DNS: 3-81-68-127.sslip.io resolves to 3.81.68.127, so no
+# domain or DNS setup is needed. You can switch to your own domain later in
+# Settings > Instance.
+dashed=${server_ip//./-}
+echo "Choose the address for FlexiBuckets:" >/dev/tty
+echo "  1) My own domain (its DNS A record must point to ${server_ip:-this server})" >/dev/tty
+if [ -n "$server_ip" ]; then
+    echo "  2) $dashed.sslip.io  (free, no DNS setup)" >/dev/tty
+    echo "  3) $dashed.nip.io    (free, no DNS setup)" >/dev/tty
+    echo "  4) $dashed.traefik.me (free, no DNS setup)" >/dev/tty
+fi
+printf 'Choice [%s]: ' "$([ -n "$server_ip" ] && echo 2 || echo 1)" >/dev/tty
+read -r choice </dev/tty
+[ -n "$choice" ] || choice=$([ -n "$server_ip" ] && echo 2 || echo 1)
+case "$choice" in
+    1)
+        printf 'Your domain, such as files.example.com: ' >/dev/tty
+        read -r domain </dev/tty
+        ;;
+    2|3|4)
+        if [ -z "$server_ip" ]; then echo "A free domain needs the server's public IP address." >&2; exit 1; fi
+        case "$choice" in 2) domain=$dashed.sslip.io ;; 3) domain=$dashed.nip.io ;; 4) domain=$dashed.traefik.me ;; esac
+        ;;
+    *) echo "Choose 1, 2, 3 or 4." >&2; exit 1 ;;
+esac
 printf 'Email for TLS certificates: ' >/dev/tty
 read -r email </dev/tty
-if [[ ! "$domain" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9]$ || "$domain" != *.* || ! "$email" =~ ^[^[:space:]@]+@[^[:space:]@]+$ ]]; then
+domain=$(printf '%s' "$domain" | tr '[:upper:]' '[:lower:]')
+if [[ ! "$domain" =~ ^[a-z0-9][a-z0-9.-]*[a-z0-9]$ || "$domain" != *.* || ! "$email" =~ ^[^[:space:]@]+@[^[:space:]@]+$ ]]; then
     echo "Enter a domain and an email address." >&2
     exit 1
 fi
@@ -68,6 +108,7 @@ ACME_EMAIL=$email
 APP_UID=65532
 DOCKER_GID=65532
 APP_VERSION=$version
+SERVER_IP=$server_ip
 EOF
 printf '%s\n' "$encryption_key" > encryption_key.txt
 install -d -m 0755 /etc/traefik
@@ -79,4 +120,5 @@ chmod 600 /etc/traefik/acme/acme.json
 docker compose pull
 docker compose up -d --wait --wait-timeout 120
 echo "FlexiBuckets is ready at https://$domain"
+echo "The first visit can take a minute while Traefik gets the HTTPS certificate."
 echo "Back up $INSTALL_DIR/.env and encryption_key.txt securely."

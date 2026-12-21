@@ -29,7 +29,7 @@ After any install, open your URL, create the first account (it becomes the admin
 
 1. **New → Git source**: pick this repository and branch.
 2. Set the build strategy to **Compose**, **Base Directory** to `/`, and **Docker Compose Location** to `/docker-compose.platform.yml`.
-3. Under **Environment Variables**, set `POSTGRES_PASSWORD`, `ENCRYPTION_KEY`, `PUBLIC_URL` (for example `https://files.example.com`) and `APP_VERSION` (for example `2.0.03`).
+3. Under **Environment Variables**, set `POSTGRES_PASSWORD`, `ENCRYPTION_KEY`, `PUBLIC_URL` (for example `https://files.example.com`) and `APP_VERSION` (for example `2.0.04`).
 4. Under **Domains**, give the `app` service `https://files.example.com:3000`. The `:3000` tells Coolify which container port to use; visitors still use 443.
 5. Click **Deploy**.
 
@@ -67,7 +67,7 @@ curl -fsSL https://raw.githubusercontent.com/flexibuckets/flexibuckets/main/inst
 sudo bash install.sh
 ```
 
-Enter the hostname alone (`files.example.com`) and a valid email for Let's Encrypt. The installer installs Docker if needed, clones FlexiBuckets into `/opt/flexibuckets`, generates secrets and starts PostgreSQL, FlexiBuckets and Traefik. Back up `.env` and `encryption_key.txt` from that directory securely.
+No domain? The installer offers a free one made from the server's IP, such as `3-81-68-127.sslip.io` (also nip.io and traefik.me), with no DNS setup. With your own domain, enter the hostname alone (`files.example.com`). Either way, give a valid email for Let's Encrypt. The installer installs Docker if needed, clones FlexiBuckets into `/opt/flexibuckets`, generates secrets and starts PostgreSQL, FlexiBuckets and Traefik. Back up `.env` and `encryption_key.txt` from that directory securely.
 
 Open `https://files.example.com` without `:3000`. The containers can start before the certificate is ready. If you see `NET::ERR_CERT_AUTHORITY_INVALID`, follow the [HTTPS troubleshooting steps](content/docs/configuration/ssl-tls.mdx) before signing in.
 
@@ -116,13 +116,13 @@ To set it up by hand instead:
 
 ### Updating
 
-On the Docker install, admins can upgrade from **Settings › Health**, or turn on automatic upgrades there. A separate updater container backs up the database, installs the release and rolls back if it doesn't start. Installs from before 2.0.03 get the updater with `git pull && docker compose up -d` in `/opt/flexibuckets`. See [Keep Up to Date](content/docs/installation/updates.mdx).
+On the Docker install, admins can upgrade from **Settings › Health**, or turn on automatic upgrades there. A separate updater container backs up the database, installs the release and rolls back if it doesn't start. Installs from before 2.0.03 need a one-time manual step to get the updater; see [Keep Up to Date](content/docs/installation/updates.mdx).
 
 To update by hand, or on Coolify and Dokploy:
 
 1. Back up the database and keep your `ENCRYPTION_KEY`.
-2. Set `APP_VERSION=2.0.03` in `.env` or your deployment settings. Keep the leading zero in the patch number.
-3. Run `docker compose pull app && docker compose up -d --wait app` in the installation directory, or redeploy on Coolify or Dokploy. Migrations run automatically when the app starts.
+2. Set `APP_VERSION=2.0.04` in `.env` or your deployment settings. Keep the leading zero in the patch number.
+3. Run `docker compose pull app && docker compose up -d --wait app` in the installation directory, or redeploy on Coolify or Dokploy. Migrations run automatically when the app starts. The Docker installer runs as root, so on that install use `sudo` for editing `.env` and for `docker compose`.
 
 ## Android app
 

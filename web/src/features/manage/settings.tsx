@@ -8,12 +8,13 @@ import { me } from "@/api/auth";
 import { formatBytes } from "@/lib/format";
 import { Action, confirmAction, Form, Loading, Page, Panel, Secret, useChange, useResource } from "./common";
 import { DevicesPage } from "./devices";
+import { DomainForm } from "./domain-form";
 import { Updates } from "./updates";
 
 type Key = { id: string; name: string; hint?: string; readOnly: boolean; expiresAt: string | null; expired: boolean; key?: string };
 type Hook = { id: string; url: string; events: string[]; description: string; enabled: boolean; secret?: string };
 type Settings = { allowSignups: boolean; emailConfigured: boolean; server: { version: string; publicUrl: string; deploymentMode: string; trashRetentionHours: number; maxBucketsPerUser: number } };
-type Domain = { domain: string; https: boolean; effectiveUrl: string; envUrl: string; managedProxy: boolean; cors?: { applied: number; failed: number; skipped: number } };
+type Domain = { domain: string; https: boolean; effectiveUrl: string; envUrl: string; managedProxy: boolean; serverIp?: string; cors?: { applied: number; failed: number; skipped: number } };
 type Email = { configured: boolean; provider: string | null; from: string; smtp?: { host: string; port: number; user: string; secure: boolean; passwordSet: boolean } | null };
 
 function Profile() {
@@ -110,7 +111,7 @@ function Instance() {
   </>}</Loading></Panel>
     <Panel title="Domain"><Loading pending={domain.isPending} error={domain.error}>{d && <>
       <p>Effective URL {d.effectiveUrl || "Not set"}</p>
-      <Form key={d.domain} fields={[{ name: "domain", label: "Domain", value: d.domain, required: true }, { name: "https", label: "Protocol", options: ["HTTPS", "HTTP"], value: d.https ? "HTTPS" : "HTTP" }]} submit={async (v) => !!await change("/settings/domain", "PUT", { domain: v.domain, https: v.https === "HTTPS" })} />
+      <DomainForm key={`${d.domain}-${d.https}`} domain={d.domain} https={d.https} serverIp={d.serverIp} save={async (domain, https) => !!await change("/settings/domain", "PUT", { domain, https })} />
       <div className="flex flex-wrap gap-2"><Action onClick={() => void change<{ check: { message: string } }>("/settings/domain/check", "POST", {}).then((r) => r && setMessage(r.check.message))}>Check saved domain</Action>
         <Action onClick={() => void change<{ cors: { applied: number; failed: number; skipped: number } }>("/settings/domain/cors-sync", "POST").then((r) => r && setMessage(`CORS applied ${r.cors.applied}, failed ${r.cors.failed}, skipped ${r.cors.skipped}`))}>Sync bucket CORS</Action>
         {d.domain && <Action danger onClick={() => confirmAction("Remove the configured domain?", () => void change("/settings/domain", "DELETE"))}>Remove domain</Action>}</div>

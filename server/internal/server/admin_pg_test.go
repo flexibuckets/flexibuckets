@@ -220,6 +220,15 @@ func TestAdminRoutes(t *testing.T) {
 		cs["applied"] != float64(1) || cs["skipped"] != float64(1) || cs["failed"] != float64(0) {
 		t.Fatalf("cors sync = %v (%v)", cs, synced)
 	}
+	if g := want(do(ann, "GET", "/api/v2/settings/domain", ""), 200)["domain"].(map[string]any); g["serverIp"] != "203.0.113.9" {
+		t.Fatalf("serverIp = %v", g["serverIp"])
+	}
+	// Free IP domains are ordinary host names to the parser.
+	for _, d := range []string{"203-0-113-9.sslip.io", "203-0-113-9.nip.io", "203-0-113-9.traefik.me"} {
+		if host, _, err := settings.ParseDomain(d, true); err != nil || host != d {
+			t.Fatalf("ParseDomain(%q) = %q, %v", d, host, err)
+		}
+	}
 	if g := want(do(ann, "GET", "/api/v2/settings/domain", ""), 200)["domain"].(map[string]any); g["cors"].(map[string]any)["url"] != "https://files.example.com" {
 		t.Fatalf("stored sync = %v", g["cors"])
 	}

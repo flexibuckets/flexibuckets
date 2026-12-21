@@ -18,7 +18,7 @@ description: Configure the FlexiBuckets server.
 | `WEBHOOK_ALLOW_PRIVATE` | Allow private-network webhook targets, default false. |
 | `TRAEFIK_DYNAMIC_DIR` | Writable directory for bundled Traefik routes. |
 | `TRAEFIK_SERVICE_URL` | App address used by Traefik, default `http://app:3000`. |
-| `SERVER_IP` | Public IP for domain checks. |
+| `SERVER_IP` | Public IPv4 address. The installer detects it. Used for domain checks and to offer free domains such as `3-81-68-127.sslip.io` in **Settings › Instance**. |
 | `UPDATE_CHECK` | Enable release checks, default true. |
 | `UPDATER_DIR` | Folder shared with the updater container, `/updater` in the Docker install. Enables upgrades from the app. Leave unset without the updater. |
 
