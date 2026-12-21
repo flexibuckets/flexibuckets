@@ -39,3 +39,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# EAS local credentials, written by the release workflow and never committed
+credentials.json

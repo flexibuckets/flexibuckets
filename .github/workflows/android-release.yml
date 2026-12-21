@@ -1,0 +1,139 @@
+name: Android release build
+
+# Builds the release APK on Expo EAS Build and checks that it carries the FlexiBuckets release
+# key. Build and Push Docker Image calls this on main; its publish job attaches the APK to the
+# GitHub release, where Obtainium finds it. Pull requests keep building a debug-signed APK on
+# GitHub Actions (android.yml). See docs/releases.md.
+#
+# EAS signs with "local" credentials: the existing keystore is unpacked from repository secrets
+# into credentials.json for this run only, so EAS never stores or generates a key.
+on:
+  workflow_call:
+    secrets:
+      EXPO_TOKEN:
+        required: false
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
+      ANDROID_KEY_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    # Free EAS builds wait in a low-priority queue that can take more than 90 minutes at peak.
+    timeout-minutes: 180
+    env:
+      EAS_CLI: eas-cli@28
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.16"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Install and test
+        working-directory: mobile
+        run: |
+          bun install --frozen-lockfile
+          bunx tsc --noEmit
+          bunx jest --ci
+      - name: Check the EAS setup
+        working-directory: mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -z $EXPO_TOKEN ]]; then
+            echo "The EXPO_TOKEN secret is required to build the release APK on EAS." >&2
+            exit 1
+          fi
+          if [[ -z $KEYSTORE || -z $STORE_PASSWORD || -z $KEY_ALIAS || -z $KEY_PASSWORD ]]; then
+            echo "The ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD secrets are required for a release." >&2
+            exit 1
+          fi
+          project=$(bunx expo config --json | jq -r '.extra.eas.projectId // empty')
+          if [[ -z $project ]]; then
+            echo "mobile/app.json has no expo.extra.eas.projectId. Run 'eas init' in mobile/ and commit the result." >&2
+            exit 1
+          fi
+      - name: Write the EAS credentials
+        working-directory: mobile
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          # Outside the repository and git-ignored, so neither file is in the archive EAS uploads.
+          umask 077
+          printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          jq -n --arg path "$RUNNER_TEMP/release.jks" --arg sp "$STORE_PASSWORD" \
+            --arg alias "$KEY_ALIAS" --arg kp "$KEY_PASSWORD" \
+            '{android: {keystore: {keystorePath: $path, keystorePassword: $sp, keyAlias: $alias, keyPassword: $kp}}}' \
+            > credentials.json
+          git check-ignore -q credentials.json
+      - name: Build the release APK on EAS
+        working-directory: mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npx --yes "$EAS_CLI" build --platform android --profile release-apk \
+            --non-interactive --wait --json --freeze-credentials \
+            --message "${GITHUB_SHA::7} $(bash ../scripts/release/version.sh)" > "$RUNNER_TEMP/eas-build.json"
+          url=$(jq -r '.[0].artifacts.applicationArchiveUrl // .[0].artifacts.buildUrl // empty' "$RUNNER_TEMP/eas-build.json")
+          if [[ -z $url ]]; then
+            echo "EAS finished without an APK:" >&2
+            cat "$RUNNER_TEMP/eas-build.json" >&2
+            exit 1
+          fi
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/app-release.apk" "$url"
+      - name: Remove the release key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks" mobile/credentials.json
+      - name: Check the release signature
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          actual=$("$apksigner" verify --print-certs "$RUNNER_TEMP/app-release.apk" \
+            | sed -nE 's/^(Signer #1|V[0-9]+ Signer:) certificate SHA-256 digest: //p' | head -1)
+          expected=$(tr -d '[:space:]' < mobile/release-cert-sha256.txt)
+          if [[ $actual != "$expected" ]]; then
+            echo "The APK is signed with $actual, not the release key $expected. Phones would refuse it as an update." >&2
+            exit 1
+          fi
+      - name: Check the version
+        run: |
+          version=$(bash scripts/release/version.sh)
+          code=$(node -e 'console.log(require("./mobile/plugins/app-version").versionCode(process.argv[1]))' "$version")
+          aapt=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          badge=$("$aapt" dump badging "$RUNNER_TEMP/app-release.apk" | head -1)
+          if [[ $badge != *"versionCode='$code'"* || $badge != *"versionName='$version'"* ]]; then
+            echo "Expected version $version ($code), but the APK says: $badge" >&2
+            exit 1
+          fi
+      - name: Check the native libraries are ARM only
+        run: bash scripts/release/check-apk-abis.sh "$RUNNER_TEMP/app-release.apk"
+      - name: Name the APK
+        id: apk
+        run: |
+          name="flexibuckets-android-$(bash scripts/release/version.sh).apk"
+          mv "$RUNNER_TEMP/app-release.apk" "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-release-${{ github.sha }}
+          path: ${{ steps.apk.outputs.name }}
+          retention-days: 2
+          if-no-files-found: error
