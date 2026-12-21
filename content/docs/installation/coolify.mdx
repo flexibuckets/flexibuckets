@@ -7,7 +7,7 @@ Use the repository's `docker-compose.platform.yml` with a Coolify Docker Compose
 
 ## Before you deploy
 
-Point your domain, such as `files.example.com`, at the Coolify server. Allow inbound ports 80 and 443 to reach its proxy. The published image workflow currently targets Linux AMD64.
+Point your domain, such as `files.example.com`, at the Coolify server. Allow inbound ports 80 and 443 to reach its proxy. Images are published for Linux AMD64 and ARM64 from version 2.0.05, so ARM servers such as Hetzner CAX and Oracle Ampere work. Version 2.0.04 and older are AMD64 only and fail on ARM with `exec format error`.
 
 Generate a database password and an encryption key locally with OpenSSL.
 
@@ -29,7 +29,7 @@ Save both securely. The hexadecimal password can be used directly in the databas
    | `POSTGRES_PASSWORD` | The generated hexadecimal password |
    | `ENCRYPTION_KEY` | The generated base64 key |
    | `PUBLIC_URL` | `https://files.example.com` |
-   | `APP_VERSION` | A published image tag, such as `2.0.04` |
+   | `APP_VERSION` | A published image tag, such as `2.0.05` |
 
 4. In **Domains**, add a domain for the `app` service. Enter `https://files.example.com:3000` so Coolify routes to the container's port 3000. Use the same hostname as `PUBLIC_URL`. The public HTTPS address uses port 443.
 5. Select **Deploy** and check the deployment logs. Open `https://files.example.com` and create the first administrator account promptly.

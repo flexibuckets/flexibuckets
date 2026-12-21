@@ -26,11 +26,25 @@ git() {
     *) exit 2 ;;
   esac
 }
+ARM64_DIGEST=sha256:$(printf 'a%.0s' {1..64})
+AMD64_DIGEST=sha256:$(printf 'b%.0s' {1..64})
+arm64_version=
 docker() {
   case "$1" in
-    run) echo "$expected" ;;
+    run)
+      if [[ $3 == --platform ]]; then
+        [[ $4 == linux/arm64 && $5 == "$GITHUB_REPOSITORY@$ARM64_DIGEST" ]] || exit 2
+        echo "${arm64_version:-$expected}"
+      else
+        echo "$expected"
+      fi ;;
     tag) [[ $2 == "flexibuckets-v2:$GITHUB_SHA" ]] ;;
-    push) echo "$2" ;;
+    push) echo "pushed $2" ;;
+    image) printf '%s\n' "other/repo@$ARM64_DIGEST" "$GITHUB_REPOSITORY@$AMD64_DIGEST" ;;
+    buildx)
+      # Every published tag must carry the tested amd64 image and the arm64 image.
+      [[ "$2 $3 $4" == "imagetools create --tag" && $6 == "$GITHUB_REPOSITORY@$AMD64_DIGEST" && $7 == "$GITHUB_REPOSITORY@$ARM64_DIGEST" ]] || exit 2
+      echo "$5" ;;
     *) exit 2 ;;
   esac
 }
@@ -59,7 +73,18 @@ echo "$expected" > version.txt
 if publish > output 2>&1; then exit 1; fi
 if grep -Eq 'release create|flexibuckets/flexibuckets:' output; then exit 1; fi
 apk 2.0.01
+# Without a valid arm64 image, nothing is published.
+for digest in '' sha256:abc "$ARM64_DIGEST;"; do
+  if ARM64_DIGEST=$digest publish > output 2>&1; then exit 1; fi
+  if grep -Eq 'release create|flexibuckets/flexibuckets:' output; then exit 1; fi
+done
+arm64_version=2.0.00
+if publish > output 2>&1; then exit 1; fi
+if grep -Eq 'release create|flexibuckets/flexibuckets:' output; then exit 1; fi
+arm64_version=
 publish > output
+assert_output "pushed $GITHUB_REPOSITORY:abc123"
+assert_output "$GITHUB_REPOSITORY:abc123"
 assert_output "$GITHUB_REPOSITORY:2.0.01"
 assert_output "$GITHUB_REPOSITORY:latest"
 grep -Fq "release create v2.0.01 $ANDROID_APK_DIR/flexibuckets-android-2.0.01.apk --target $GITHUB_SHA --title v2.0.01 --generate-notes --latest " output

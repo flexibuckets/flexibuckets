@@ -5,7 +5,7 @@ description: Upgrade an existing v1 installation while preserving its database a
 
 Back up the current Compose files, environment and original encryption key securely before stopping the app. Stop writes and back up PostgreSQL. Keep a copy of the old image tag. The key is required to decrypt existing bucket credentials.
 
-Replace the Compose files with the v2 versions while retaining your database URL and volume. Set `APP_VERSION=2.0.04` and set `PUBLIC_URL` to the former `NEXT_PUBLIC_APP_URL`. The server runs migrations on startup.
+Replace the Compose files with the v2 versions while retaining your database URL and volume. Set `APP_VERSION=2.0.05` and set `PUBLIC_URL` to the former `NEXT_PUBLIC_APP_URL`. The server runs migrations on startup.
 
 ```bash
 docker compose pull app
