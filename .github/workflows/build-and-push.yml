@@ -43,7 +43,9 @@ jobs:
         with:
           name: tested-image-${{ github.sha }}
           path: ${{ runner.temp }}
+      # Only a new version builds an APK; publish.sh keeps an existing release unchanged.
       - uses: actions/download-artifact@v8
+        if: needs.android.outputs.apk == 'true'
         with:
           name: android-release-${{ github.sha }}
           path: ${{ runner.temp }}/android

@@ -4,7 +4,7 @@ name: Android app build
 # Metro dev server, and its version comes from version.txt.
 #
 # Pull requests get an APK signed with the debug key, for testing, built here with Gradle so they
-# need no secrets and don't spend the EAS build quota. Release APKs are built on EAS by
+# need no secrets and don't spend the EAS build quota. Release APKs are built on EAS, with a Gradle fallback, by
 # android-release.yml, which Build and Push Docker Image calls on main. See docs/releases.md.
 on:
   pull_request:
