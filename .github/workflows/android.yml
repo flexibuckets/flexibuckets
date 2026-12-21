@@ -3,9 +3,9 @@ name: Android app build
 # Builds an installable APK. The APK carries its own JavaScript bundle, so it runs without a
 # Metro dev server, and its version comes from version.txt.
 #
-# Pull requests get an APK signed with the debug key, for testing. Build and Push Docker Image
-# calls this workflow with `release: true` on main: the APK is then signed with the FlexiBuckets
-# release key and attached to the GitHub release, where Obtainium finds it. See docs/releases.md.
+# Pull requests get an APK signed with the debug key, for testing, built here with Gradle so they
+# need no secrets and don't spend the EAS build quota. Release APKs are built on EAS by
+# android-release.yml, which Build and Push Docker Image calls on main. See docs/releases.md.
 on:
   pull_request:
     branches: [main, "v2/**"]
@@ -14,29 +14,13 @@ on:
       - "version.txt"
       - ".github/workflows/android.yml"
   workflow_dispatch:
-  workflow_call:
-    inputs:
-      release:
-        description: Sign with the release key and name the APK after the version
-        type: boolean
-        default: false
-    secrets:
-      ANDROID_KEYSTORE_BASE64:
-        required: false
-      ANDROID_KEYSTORE_PASSWORD:
-        required: false
-      ANDROID_KEY_ALIAS:
-        required: false
-      ANDROID_KEY_PASSWORD:
-        required: false
 
 permissions:
   contents: read
 
 concurrency:
   group: android-${{ github.workflow }}-${{ github.ref }}
-  # Never cancel a release build: the publish job waits for it.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   apk:
@@ -65,57 +49,24 @@ jobs:
       - name: Generate the Android project
         working-directory: mobile
         run: bunx expo prebuild --platform android --no-install
-      - name: Unpack the release key
-        if: inputs.release
-        env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          if [[ -z $KEYSTORE || -z $STORE_PASSWORD || -z $KEY_ALIAS || -z $KEY_PASSWORD ]]; then
-            echo "The ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD secrets are required for a release." >&2
-            exit 1
-          fi
-          printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.jks"
-          {
-            echo "FB_ANDROID_KEYSTORE=$RUNNER_TEMP/release.jks"
-            echo "FB_ANDROID_KEYSTORE_PASSWORD=$STORE_PASSWORD"
-            echo "FB_ANDROID_KEY_ALIAS=$KEY_ALIAS"
-            echo "FB_ANDROID_KEY_PASSWORD=$KEY_PASSWORD"
-          } >> "$GITHUB_ENV"
       - uses: gradle/actions/setup-gradle@v6
       - name: Build the release APK
         working-directory: mobile/android
+        env:
+          # ARM only, like the EAS release build (mobile/eas.json): phones don't need x86.
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: armeabi-v7a,arm64-v8a
         run: ./gradlew assembleRelease --no-daemon
-      - name: Check the release signature
-        if: inputs.release
-        run: |
-          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          actual=$("$apksigner" verify --print-certs mobile/android/app/build/outputs/apk/release/app-release.apk \
-            | sed -nE 's/^(Signer #1|V[0-9]+ Signer:) certificate SHA-256 digest: //p' | head -1)
-          expected=$(tr -d '[:space:]' < mobile/release-cert-sha256.txt)
-          if [[ $actual != "$expected" ]]; then
-            echo "The APK is signed with $actual, not the release key $expected. Phones would refuse it as an update." >&2
-            exit 1
-          fi
+      - name: Check the native libraries are ARM only
+        run: bash scripts/release/check-apk-abis.sh mobile/android/app/build/outputs/apk/release/app-release.apk
       - name: Name the APK
         id: apk
         run: |
-          if [[ "${{ inputs.release }}" == true ]]; then
-            version=$(bash scripts/release/version.sh)
-            name="flexibuckets-android-$version.apk"
-          else
-            name="flexibuckets-android-${GITHUB_SHA::7}.apk"
-          fi
+          name="flexibuckets-android-${GITHUB_SHA::7}.apk"
           cp mobile/android/app/build/outputs/apk/release/app-release.apk "$name"
           echo "name=$name" >> "$GITHUB_OUTPUT"
-      - name: Remove the release key
-        if: always() && inputs.release
-        run: rm -f "$RUNNER_TEMP/release.jks"
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ inputs.release && format('android-release-{0}', github.sha) || 'flexibuckets-android' }}
+          name: flexibuckets-android
           path: ${{ steps.apk.outputs.name }}
-          retention-days: ${{ inputs.release && 2 || 14 }}
+          retention-days: 14
           if-no-files-found: error
