@@ -8,7 +8,12 @@ from=${FB_FROM:-2.0.01} to=${FB_TO:-2.0.02}
 dir=$(mktemp -d "$root/.updater-test.XXXXXX")
 project="fb-updater-$(date +%s)-$$"
 compose() { (cd "$dir" && docker compose -p "$project" "$@"); }
-cleanup() { compose down --volumes --remove-orphans >/dev/null 2>&1 || true; rm -rf "$dir"; }
+# The updater runs as root and keeps backups/ private, so remove it as root.
+cleanup() {
+  compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+  docker run --rm -v "$dir:/install" --entrypoint rm docker:28-cli -rf /install/backups >/dev/null 2>&1 || true
+  rm -rf "$dir"
+}
 trap cleanup EXIT
 
 mkdir -p "$dir/scripts/updater"
@@ -61,7 +66,7 @@ request "$to" done
 grep -q "^APP_VERSION=$to$" "$dir/.env"
 image=$(docker inspect -f '{{.Config.Image}}' "$(compose ps -q app)")
 [ "$image" = "flexibuckets/flexibuckets:$to" ] || { echo "app runs $image"; exit 1; }
-backup=$(ls "$dir"/backups/pre-"$from"-*.sql.gz)
-gzip -dc "$backup" | grep -q 'PostgreSQL database dump complete'
+backup=$(compose exec -T updater sh -c "ls backups/pre-$from-*.sql.gz && gzip -dc backups/pre-$from-*.sql.gz | grep -q 'PostgreSQL database dump complete'" | tr -d '\r')
+[ -n "$backup" ] || { echo "no complete database backup"; exit 1; }
 compose exec -T app /usr/local/bin/flexibuckets healthcheck
 echo "Updater upgraded $from to $to with backup $(basename "$backup")"
