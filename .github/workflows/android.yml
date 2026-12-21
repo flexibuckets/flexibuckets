@@ -52,7 +52,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Build the release APK
         working-directory: mobile/android
+        env:
+          # ARM only, like the EAS release build (mobile/eas.json): phones don't need x86.
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: armeabi-v7a,arm64-v8a
         run: ./gradlew assembleRelease --no-daemon
+      - name: Check the native libraries are ARM only
+        run: bash scripts/release/check-apk-abis.sh mobile/android/app/build/outputs/apk/release/app-release.apk
       - name: Name the APK
         id: apk
         run: |

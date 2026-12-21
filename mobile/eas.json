@@ -7,6 +7,9 @@
     "release-apk": {
       "bun": "1.2.16",
       "autoIncrement": false,
+      "env": {
+        "ORG_GRADLE_PROJECT_reactNativeArchitectures": "armeabi-v7a,arm64-v8a"
+      },
       "android": {
         "buildType": "apk",
         "credentialsSource": "local",

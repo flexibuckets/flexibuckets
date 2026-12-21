@@ -123,6 +123,8 @@ jobs:
             echo "Expected version $version ($code), but the APK says: $badge" >&2
             exit 1
           fi
+      - name: Check the native libraries are ARM only
+        run: bash scripts/release/check-apk-abis.sh "$RUNNER_TEMP/app-release.apk"
       - name: Name the APK
         id: apk
         run: |
