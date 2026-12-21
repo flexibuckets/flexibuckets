@@ -1,0 +1,16 @@
+# TEMPORARY: runs the EAS release build once from the PR branch. Remove before merging.
+name: Android EAS test build
+on:
+  push:
+    branches: [ci/android-eas-build]
+permissions:
+  contents: read
+jobs:
+  android:
+    uses: ./.github/workflows/android-release.yml
+    secrets:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
