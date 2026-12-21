@@ -1,14 +1,25 @@
 name: Android release build
 
-# Builds the release APK on Expo EAS Build and checks that it carries the FlexiBuckets release
-# key. Build and Push Docker Image calls this on main; its publish job attaches the APK to the
-# GitHub release, where Obtainium finds it. Pull requests keep building a debug-signed APK on
-# GitHub Actions (android.yml). See docs/releases.md.
+# Builds the release APK and checks that it carries the FlexiBuckets release key. Build and Push
+# Docker Image calls this on main; its publish job attaches the APK to the GitHub release, where
+# Obtainium finds it. Pull requests keep building a debug-signed APK on GitHub Actions
+# (android.yml). See docs/releases.md.
+#
+# The APK is built only for a version that has no release yet, so ordinary pushes to main don't
+# spend the monthly EAS builds. It is built on Expo EAS Build first. If EAS can't build it (the
+# free builds for the month are used up, the queue is too slow, EAS is down or EXPO_TOKEN is
+# missing), the same job builds it with Gradle on this runner instead, so a release always gets
+# its APK.
 #
 # EAS signs with "local" credentials: the existing keystore is unpacked from repository secrets
-# into credentials.json for this run only, so EAS never stores or generates a key.
+# into credentials.json for this run only, so EAS never stores or generates a key. The Gradle
+# fallback signs with the same keystore through mobile/plugins/release-signing.js.
 on:
   workflow_call:
+    outputs:
+      apk:
+        description: "'true' when an APK was built and uploaded as android-release-<sha>"
+        value: ${{ jobs.decide.outputs.build }}
     secrets:
       EXPO_TOKEN:
         required: false
@@ -25,9 +36,35 @@ permissions:
   contents: read
 
 jobs:
-  apk:
+  decide:
     runs-on: ubuntu-latest
-    # Free EAS builds wait in a low-priority queue that can take more than 90 minutes at peak.
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.release.outputs.build }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check whether this version is already released
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(bash scripts/release/version.sh)"
+          # The publish job keeps an existing release unchanged, so it needs no new APK.
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --silent 2>/dev/null; then
+            echo "$tag is already released. Skipping the APK build."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "$tag is new. Building its APK."
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  apk:
+    needs: decide
+    if: needs.decide.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    # The EAS step stops after 2 hours, leaving about 45 minutes for the Gradle fallback.
     timeout-minutes: 180
     env:
       EAS_CLI: eas-cli@28
@@ -47,7 +84,8 @@ jobs:
           bun install --frozen-lockfile
           bunx tsc --noEmit
           bunx jest --ci
-      - name: Check the EAS setup
+      - name: Check the build setup
+        id: setup
         working-directory: mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -56,20 +94,21 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [[ -z $EXPO_TOKEN ]]; then
-            echo "The EXPO_TOKEN secret is required to build the release APK on EAS." >&2
-            exit 1
-          fi
           if [[ -z $KEYSTORE || -z $STORE_PASSWORD || -z $KEY_ALIAS || -z $KEY_PASSWORD ]]; then
             echo "The ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD secrets are required for a release." >&2
             exit 1
           fi
           project=$(bunx expo config --json | jq -r '.extra.eas.projectId // empty')
-          if [[ -z $project ]]; then
-            echo "mobile/app.json has no expo.extra.eas.projectId. Run 'eas init' in mobile/ and commit the result." >&2
-            exit 1
+          if [[ -z $EXPO_TOKEN ]]; then
+            echo "::warning::The EXPO_TOKEN secret is missing, so the APK is built with Gradle on GitHub Actions."
+            echo "eas=false" >> "$GITHUB_OUTPUT"
+          elif [[ -z $project ]]; then
+            echo "::warning::mobile/app.json has no expo.extra.eas.projectId, so the APK is built with Gradle on GitHub Actions. Run 'eas init' in mobile/ and commit the result."
+            echo "eas=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "eas=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Write the EAS credentials
+      - name: Unpack the release key
         working-directory: mobile
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -86,6 +125,11 @@ jobs:
             > credentials.json
           git check-ignore -q credentials.json
       - name: Build the release APK on EAS
+        id: eas
+        if: steps.setup.outputs.eas == 'true'
+        # A failure here falls through to the Gradle build below instead of failing the release.
+        continue-on-error: true
+        timeout-minutes: 120
         working-directory: mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
@@ -100,9 +144,42 @@ jobs:
             exit 1
           fi
           curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/app-release.apk" "$url"
+      - name: Explain the fallback
+        if: steps.eas.outcome == 'failure' || steps.eas.outcome == 'cancelled'
+        run: |
+          echo "::warning::EAS could not build the APK (monthly free builds used up, queue timeout or an EAS error; see the step above). Building it with Gradle on GitHub Actions instead."
+          rm -f "$RUNNER_TEMP/app-release.apk"
+      - uses: actions/setup-java@v6
+        if: steps.eas.outcome != 'success'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Generate the Android project
+        if: steps.eas.outcome != 'success'
+        working-directory: mobile
+        run: bunx expo prebuild --platform android --no-install
+      - uses: gradle/actions/setup-gradle@v6
+        if: steps.eas.outcome != 'success'
+      - name: Build the release APK with Gradle
+        if: steps.eas.outcome != 'success'
+        working-directory: mobile/android
+        env:
+          FB_ANDROID_KEYSTORE: ${{ runner.temp }}/release.jks
+          FB_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          FB_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          FB_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # ARM only, like the EAS profile in mobile/eas.json.
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: armeabi-v7a,arm64-v8a
+        run: |
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/app-release.apk"
       - name: Remove the release key
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks" mobile/credentials.json
+      - name: Record the builder
+        run: |
+          if [[ "${{ steps.eas.outcome }}" == success ]]; then builder="EAS Build"; else builder="Gradle on GitHub Actions"; fi
+          echo "Release APK built with $builder." >> "$GITHUB_STEP_SUMMARY"
       - name: Check the release signature
         run: |
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
