@@ -6,8 +6,18 @@ version=$(bash scripts/release/version.sh)
 tag="v$version"
 repo=flexibuckets/flexibuckets
 image="flexibuckets-v2:$GITHUB_SHA"
+# The workflow pushes the arm64 build untagged; every tag below points at both images.
+arm64="$repo@${ARM64_DIGEST:-}"
+if [[ ! ${ARM64_DIGEST:-} =~ ^sha256:[0-9a-f]{64}$ ]]; then
+  echo "ARM64_DIGEST must name the pushed arm64 image." >&2
+  exit 1
+fi
 if [[ $(git rev-parse HEAD) != "$GITHUB_SHA" || $(docker run --rm "$image" version) != "$version" ]]; then
   echo "The checkout or tested image does not match this release." >&2
+  exit 1
+fi
+if [[ $(docker run --rm --platform linux/arm64 "$arm64" version) != "$version" ]]; then
+  echo "The arm64 image does not match this release." >&2
   exit 1
 fi
 tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
@@ -16,9 +26,17 @@ if [[ $tip != "$GITHUB_SHA" ]]; then
   exit 0
 fi
 
-publish_image() {
+# The tested amd64 image is pushed once, under the short SHA tag. Each published
+# tag is then a manifest list of that exact image and the arm64 build, so Docker
+# pulls the one that matches the host.
+amd64=
+push_amd64() {
   docker tag "$image" "$repo:$1"
   docker push "$repo:$1"
+  amd64=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$repo:$1" | grep -m1 "^$repo@sha256:")
+}
+publish_image() {
+  docker buildx imagetools create --tag "$repo:$1" "$amd64" "$arm64"
 }
 
 # The updater compares numeric patches, so 2.0.01 and 2.0.1 are the same update.
@@ -41,6 +59,7 @@ if ! git show-ref --verify --quiet "refs/tags/$tag" && [[ ! -f $apk ]]; then
 fi
 
 # Keep the six-character tag used by the v1 installer.
+push_amd64 "${GITHUB_SHA:0:6}"
 publish_image "${GITHUB_SHA:0:6}"
 if git show-ref --verify --quiet "refs/tags/$tag"; then
   echo "$tag already exists. Keeping its versioned image and release unchanged."

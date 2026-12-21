@@ -40,19 +40,19 @@ The installer runs as root, so root owns `/opt/flexibuckets` and its `.env`. Run
    ```bash
    sudo git fetch --tags origin
    sudo git branch before-upgrade
-   sudo git checkout -B main v2.0.04
+   sudo git checkout -B main v2.0.05
    ```
 
 3. Set the version and restart. The app runs its migrations, and the updater starts:
 
    ```bash
-   sudo sed -i 's/^APP_VERSION=.*/APP_VERSION=2.0.04/' .env
+   sudo sed -i 's/^APP_VERSION=.*/APP_VERSION=2.0.05/' .env
    sudo docker compose pull
    sudo docker compose up -d --wait
    sudo docker compose ps
    ```
 
-`flexibuckets_app` should run `flexibuckets/flexibuckets:2.0.04` next to `flexibuckets_updater`. If `up` reports a container named like `721dd920811d_flexibuckets_postgres`, it is left over from an interrupted restart. Remove it with `sudo docker rm <name>` and run `up` again. Your data is in the `flexibuckets_postgres_data` volume, not in the container. Never run `docker compose down -v`.
+`flexibuckets_app` should run `flexibuckets/flexibuckets:2.0.05` next to `flexibuckets_updater`. If `up` reports a container named like `721dd920811d_flexibuckets_postgres`, it is left over from an interrupted restart. Remove it with `sudo docker rm <name>` and run `up` again. Your data is in the `flexibuckets_postgres_data` volume, not in the container. Never run `docker compose down -v`.
 
 The updater runs `scripts/updater/updater.sh` from the install folder, so keep the Git checkout in place.
 
