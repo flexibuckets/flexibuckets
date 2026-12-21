@@ -42,7 +42,7 @@ services:
     networks: [flexibuckets_network]
 
   app:
-    image: flexibuckets/flexibuckets:${APP_VERSION:-2.0.03}
+    image: flexibuckets/flexibuckets:${APP_VERSION:-2.0.04}
     user: "${APP_UID:-65532}:${DOCKER_GID:-65532}"
     container_name: flexibuckets_app
     restart: unless-stopped

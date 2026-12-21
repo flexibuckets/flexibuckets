@@ -24,7 +24,7 @@ POLL_SECONDS=${POLL_SECONDS:-5}
 KEEP_BACKUPS=${KEEP_BACKUPS:-5}
 UPDATER_ONCE=${UPDATER_ONCE:-}
 
-STATE=idle TARGET= FROM= MESSAGE= BACKUP= CHANGED=
+STATE=idle TARGET='' FROM='' MESSAGE='' BACKUP='' CHANGED=''
 
 log() { echo "[updater] $*" >&2; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
@@ -153,7 +153,7 @@ upgrade() {
     fi
     set_state restarting "Restarting on version $target"
     if APP_VERSION=$target compose up -d --no-deps "$APP_SERVICE" >&2 && wait_healthy; then
-        set_state done "Upgraded from ${current:-unknown} to $target"
+        set_state 'done' "Upgraded from ${current:-unknown} to $target"
         return
     fi
     log "version $target did not become healthy; rolling back"

@@ -22,22 +22,46 @@ v1 mounted the Docker socket into the app, so a hole in the app meant root on th
 
 ## Add the updater to an existing v2 install
 
-Installs from before v2.0.03 need the new Compose file and updater script:
+Installs from before v2.0.03 need the new Compose file and updater script once. After that, upgrades work from the app.
 
-```bash
-cd /opt/flexibuckets
-git pull
-docker compose up -d
-```
+The installer runs as root, so root owns `/opt/flexibuckets` and its `.env`. Run every command with `sudo`. Paste them one at a time: a pasted block can be swallowed by `docker compose exec`, which reads the lines after it.
+
+1. Back up the database and check that the dump finished. The last command should print `1`:
+
+   ```bash
+   cd /opt/flexibuckets
+   sudo install -d -m 0700 backups
+   sudo docker compose exec -T db pg_dump -U postgres -d flexibuckets </dev/null | gzip | sudo tee backups/pre-upgrade.sql.gz >/dev/null
+   sudo sh -c 'zcat backups/pre-upgrade.sql.gz | grep -c "dump complete"'
+   ```
+
+2. Move the checkout to the release. Use `checkout` rather than `git pull`: `main` was rewritten once, and older checkouts can't fast-forward. The branch keeps a pointer to where you were:
+
+   ```bash
+   sudo git fetch --tags origin
+   sudo git branch before-upgrade
+   sudo git checkout -B main v2.0.04
+   ```
+
+3. Set the version and restart. The app runs its migrations, and the updater starts:
+
+   ```bash
+   sudo sed -i 's/^APP_VERSION=.*/APP_VERSION=2.0.04/' .env
+   sudo docker compose pull
+   sudo docker compose up -d --wait
+   sudo docker compose ps
+   ```
+
+`flexibuckets_app` should run `flexibuckets/flexibuckets:2.0.04` next to `flexibuckets_updater`. If `up` reports a container named like `721dd920811d_flexibuckets_postgres`, it is left over from an interrupted restart. Remove it with `sudo docker rm <name>` and run `up` again. Your data is in the `flexibuckets_postgres_data` volume, not in the container. Never run `docker compose down -v`.
 
 The updater runs `scripts/updater/updater.sh` from the install folder, so keep the Git checkout in place.
 
 ## Coolify, Dokploy and other setups
 
-The platform Compose file has no updater. Admins still see new releases. Back up the database and encryption key, set `APP_VERSION` to the new version and redeploy. To upgrade by hand on the Docker install:
+The platform Compose file has no updater. Admins still see new releases. Back up the database and encryption key, set `APP_VERSION` to the new version and redeploy. To upgrade by hand on the Docker install, set `APP_VERSION` with `sudo` as in step 3, then:
 
 ```bash
-docker compose pull app && docker compose up -d app
+sudo docker compose pull app && sudo docker compose up -d --wait app
 ```
 
 Set `UPDATE_CHECK=false` to stop the server from asking GitHub for releases.

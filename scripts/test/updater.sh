@@ -62,7 +62,7 @@ case "$s" in *'Could not download'*) ;; *) echo 'expected a download failure'; e
 grep -q "^APP_VERSION=$from$" "$dir/.env"
 
 echo "Upgrading $from to $to"
-request "$to" done
+request "$to" 'done'
 grep -q "^APP_VERSION=$to$" "$dir/.env"
 image=$(docker inspect -f '{{.Config.Image}}' "$(compose ps -q app)")
 [ "$image" = "flexibuckets/flexibuckets:$to" ] || { echo "app runs $image"; exit 1; }

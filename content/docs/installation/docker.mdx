@@ -5,9 +5,15 @@ description: Run FlexiBuckets on a server with Traefik and PostgreSQL.
 
 Use this guide for a fresh Debian or Ubuntu server where the bundled Traefik will handle HTTPS. If you already run a web proxy on ports 80 and 443, see [Reverse Proxy](/docs/configuration/reverse-proxy/).
 
+## Choose an address
+
+You can use a domain you own, or a free domain made from the server's IP address. With **sslip.io**, **nip.io** or **traefik.me**, a name such as `3-81-68-127.sslip.io` already resolves to `3.81.68.127`, so there is no DNS to set up. The installer offers all three and fills in your IP. You can switch to your own domain later in **Settings › Instance**.
+
+Free domains are shared by many people. Let's Encrypt limits how many certificates one domain gets each week, so HTTPS can occasionally fail for a while. If that happens, pick another service.
+
 ## Check DNS and inbound access
 
-Create an **A record** pointing to the server's public IPv4 address. On EC2, use the instance's public IPv4 or Elastic IP. Replace `files.example.com` with your hostname throughout this guide.
+If you use your own domain, create an **A record** pointing to the server's public IPv4 address. On EC2, use the instance's public IPv4 or Elastic IP. Replace `files.example.com` with your hostname throughout this guide.
 
 ```bash
 dig +short A files.example.com
@@ -36,7 +42,7 @@ curl -fsSL https://raw.githubusercontent.com/flexibuckets/flexibuckets/main/inst
 sudo bash install.sh
 ```
 
-At the domain prompt, enter just `files.example.com` without a scheme, port or path. Enter a valid email address for Let's Encrypt. The installer sets up Docker Compose, Traefik, PostgreSQL and FlexiBuckets in `/opt/flexibuckets`. Back up `.env` and `encryption_key.txt` securely.
+The installer detects the server's public IP address and asks for the address: **1** for your own domain, or **2** to **4** for a free sslip.io, nip.io or traefik.me domain. For your own domain, enter just `files.example.com`, without a scheme, port or path. Enter a valid email address for Let's Encrypt. The installer sets up Docker Compose, Traefik, PostgreSQL and FlexiBuckets in `/opt/flexibuckets`. Back up `.env` and `encryption_key.txt` securely.
 
 ## Verify HTTPS
 
