@@ -68,6 +68,8 @@ export type ImportReport = {
   importedFolders: number;
   importedBytes: number;
   skipped: number;
+  /** Files added by earlier syncs that got their original date back. Missing from older servers. */
+  retimedFiles?: number;
   truncated: boolean;
 };
 

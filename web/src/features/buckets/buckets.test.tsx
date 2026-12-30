@@ -295,8 +295,8 @@ describe("edit and remove", () => {
     });
     setup("/b/b1");
     const user = userEvent.setup();
-    await openMenu(user, "photos", "Sync bucket");
-    await user.click(await screen.findByRole("button", { name: "Sync bucket" }));
+    await openMenu(user, "photos", "Resync bucket");
+    await user.click(await screen.findByRole("button", { name: "Resync bucket" }));
     expect(await screen.findByText(/Scanning for more/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Syncing…" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Stop sync" }));
@@ -317,8 +317,8 @@ describe("edit and remove", () => {
     });
     setup("/b/b1");
     const user = userEvent.setup();
-    await openMenu(user, "photos", "Sync bucket");
-    await user.click(await screen.findByRole("button", { name: "Sync bucket" }));
+    await openMenu(user, "photos", "Resync bucket");
+    await user.click(await screen.findByRole("button", { name: "Resync bucket" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Storage unavailable");
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("scan stopped");
@@ -327,6 +327,25 @@ describe("edit and remove", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(toast.success).toHaveBeenCalledWith("photos is up to date");
     expect(calls.some((c) => c.path === "/buckets" && c.method === "POST")).toBe(false);
+  });
+
+  it("resyncs a bucket from the menu and reports restored dates", async () => {
+    const calls = mockApi({
+      buckets: [bucket("b1", "photos")],
+      imports: [
+        json(200, { importedFiles: 0, importedFolders: 0, retimedFiles: 4, truncated: true }),
+        json(200, { importedFiles: 1, importedFolders: 0, retimedFiles: 1, truncated: false }),
+      ],
+    });
+    setup("/b/b1");
+    const user = userEvent.setup();
+    await openMenu(user, "photos", "Resync bucket");
+    const dialog = await screen.findByRole("dialog", { name: "Resync photos?" });
+    expect(within(dialog).getByText(/get back their original date/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Resync bucket" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(calls.filter((c) => c.path === "/buckets/b1/import" && c.method === "POST")).toHaveLength(2);
+    expect(toast.success).toHaveBeenCalledWith("Added 1 file and 0 folders to photos and restored the original dates of 5 files");
   });
 
   it("Edit with only the region changed PATCHes just the region", async () => {
@@ -418,5 +437,15 @@ describe("sidebar and storage bar", () => {
     await screen.findByText("No buckets yet");
     expect(screen.queryByTestId("storage-fill")).toBeNull();
     expect(screen.queryByText(/ · .* files/)).toBeNull();
+  });
+});
+
+describe("syncSummary", () => {
+  it("says what was added and which dates were restored", async () => {
+    const { syncSummary } = await import("./sync-dialog");
+    expect(syncSummary("photos", 0, 0, 0)).toBe("photos is up to date");
+    expect(syncSummary("photos", 2, 1, 0)).toBe("Added 2 files and 1 folder to photos");
+    expect(syncSummary("photos", 0, 0, 1)).toBe("Restored the original date of 1 file in photos");
+    expect(syncSummary("photos", 1, 0, 3)).toBe("Added 1 file and 0 folders to photos and restored the original dates of 3 files");
   });
 });
