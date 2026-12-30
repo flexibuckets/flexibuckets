@@ -11,12 +11,16 @@ Use **Check connection** to verify access before selecting **Connect**. The app 
 
 When you connect a bucket that already contains objects, FlexiBuckets asks whether to add them. If you see upload setup instructions first, finish that step to reach the sync prompt.
 
-- Choose **Sync bucket** to add the existing files and folders to FlexiBuckets. The app records their metadata and builds folders from object paths. For example, `photos/2026/trip.jpg` appears as `trip.jpg` inside **photos → 2026**. The original objects stay in place.
+- Choose **Sync bucket** to add the existing files and folders to FlexiBuckets. The app records their metadata and builds folders from object paths. For example, `photos/2026/trip.jpg` appears as `trip.jpg` inside **photos → 2026**. Each file keeps its last-modified date from the bucket, so sorting by **Modified** shows when it was really added. The original objects stay in place.
 - Choose **Not now** to leave those objects out of the app. The bucket stays connected. You can still upload new files through FlexiBuckets.
 
-To sync later, open the **…** menu beside a bucket you own in the sidebar and select **Sync bucket**. Use this after adding files directly through your storage provider. Each sync adds missing entries and skips known keys. It runs on demand and doesn't mirror external edits or deletions.
+To sync later, open the **…** menu beside a bucket you own in the sidebar and select **Resync bucket**. Use this after adding files directly through your storage provider. Each resync adds missing entries and skips known keys. It runs on demand and doesn't mirror external edits or deletions.
 
-Large imports run in batches. If you stop a sync or the connection drops, completed batches stay in the app. Run **Sync bucket** again to pick up the remaining items.
+### Restore original dates
+
+Versions before 2.0.06 dated every synced file with the time of the sync, so those files all looked new. Run **Resync bucket** once on each bucket synced before 2.0.06. Files added by the earlier sync get their last-modified date from the bucket back, and the confirmation says how many dates were restored. Files uploaded or renamed in FlexiBuckets keep their dates.
+
+Large imports run in batches. If you stop a sync or the connection drops, completed batches stay in the app. Run **Resync bucket** again to pick up the remaining items.
 
 ## Troubleshooting
 
