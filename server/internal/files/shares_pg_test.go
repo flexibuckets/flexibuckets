@@ -101,7 +101,8 @@ func TestShareLinks(t *testing.T) {
 	if w.Code != 200 || w.Header().Get("X-Robots-Tag") == "" {
 		t.Fatalf("public open = %d %s", w.Code, w.Body)
 	}
-	for _, leak := range []string{"Trip/b.txt", `"alice"`, e.bucket, "s3"} {
+	// Look for the internal field names: a bare "s3" also matches random ids such as "cds3…".
+	for _, leak := range []string{"Trip/b.txt", `"alice"`, e.bucket, `"s3Key"`, `"s3CredentialId"`, `"key"`} {
 		if strings.Contains(w.Body.String(), leak) {
 			t.Errorf("public share leaks %q: %s", leak, w.Body)
 		}
