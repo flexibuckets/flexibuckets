@@ -47,6 +47,7 @@ type fakeS3 struct {
 	uploads    map[string]map[int]int64 // uploadId -> part -> size
 	n          int
 	failRemove string // keys containing this fail to delete
+	modified   map[string]time.Time
 }
 
 func newFakeS3() *fakeS3 {
@@ -57,6 +58,17 @@ func (f *fakeS3) put(key, content string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.data[key], f.sizes[key] = []byte(content), int64(len(content))
+}
+
+// putAt stores an object last changed at t, as an object put by another tool would be.
+func (f *fakeS3) putAt(key, content string, t time.Time) {
+	f.put(key, content)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.modified == nil {
+		f.modified = map[string]time.Time{}
+	}
+	f.modified[key] = t
 }
 
 func (f *fakeS3) putPart(uploadID string, n int, size int64) {
@@ -158,11 +170,11 @@ func (f *fakeS3) Walk(_ context.Context, _ s3x.Conn, fn func(s3x.ObjectInfo) boo
 	for k := range f.sizes {
 		keys = append(keys, k)
 	}
-	sizes := f.sizes
+	sizes, modified := f.sizes, f.modified
 	f.mu.Unlock()
 	sort.Strings(keys)
 	for _, k := range keys {
-		if !fn(s3x.ObjectInfo{Key: k, Size: sizes[k]}) {
+		if !fn(s3x.ObjectInfo{Key: k, Size: sizes[k], LastModified: modified[k]}) {
 			return nil
 		}
 	}
@@ -618,6 +630,67 @@ func TestImportContinuesPastFolderMarkers(t *testing.T) {
 	again, err := e.svc.Import(e.ctx, alice, e.bucket)
 	if err != nil || again.Truncated || again.Files != 0 || again.Folders != 0 || again.Skipped != 2 || e.userTotal("alice") != "5" {
 		t.Fatalf("repeat sync: %+v, %v", again, err)
+	}
+}
+
+func TestImportKeepsStorageTimes(t *testing.T) {
+	e := newPG(t, files.Options{})
+	old := time.Date(2023, 5, 17, 9, 30, 0, 0, time.UTC)
+	e.s3.putAt("photos/beach.jpg", "jpg", old)
+	e.s3.putAt("future.txt", "f", time.Now().Add(48*time.Hour)) // a storage clock ahead of ours
+	if rep, err := e.svc.Import(e.ctx, alice, e.bucket); err != nil || rep.Files != 2 || rep.Retimed != 0 {
+		t.Fatalf("import = %+v, %v", rep, err)
+	}
+	stamp := func(key string) (created, updated time.Time) {
+		t.Helper()
+		if err := e.pool.QueryRow(e.ctx, `SELECT "createdAt", "updatedAt" FROM "File" WHERE "s3Key" = $1`, key).Scan(&created, &updated); err != nil {
+			t.Fatal(err)
+		}
+		return created, updated
+	}
+	if c, u := stamp("photos/beach.jpg"); !c.Equal(old) || !u.Equal(old) {
+		t.Fatalf("imported file times = %v / %v, want %v", c, u, old)
+	}
+	if c, _ := stamp("future.txt"); c.After(time.Now().Add(time.Minute)) {
+		t.Fatalf("a future storage time was kept: %v", c)
+	}
+
+	// A file synced before times were kept was stamped with the sync time:
+	// the next sync gives it its storage time back. A file uploaded through
+	// the app, or changed since the sync, keeps its times.
+	e.s3.putAt("earlier/sync.pdf", "pdf", old)
+	e.s3.putAt("renamed.txt", "r", old)
+	if _, err := e.svc.Import(e.ctx, alice, e.bucket); err != nil {
+		t.Fatal(err)
+	}
+	synced := time.Now().UTC().Truncate(time.Millisecond)
+	set := func(key string, created, updated time.Time) {
+		t.Helper()
+		if _, err := e.pool.Exec(e.ctx, `UPDATE "File" SET "createdAt" = $2, "updatedAt" = $3 WHERE "s3Key" = $1`, key, created, updated); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("earlier/sync.pdf", synced, synced)
+	set("renamed.txt", synced, synced.Add(time.Second)) // renamed since the sync
+	// Storage finished writing an uploaded file just before the app recorded it.
+	up := e.mustUpload(alice, nil, "uploaded.txt", "u")
+	e.s3.putAt(up.Key, "u", time.Now().Add(-2*time.Second))
+	upCreated, upUpdated := stamp(up.Key)
+	rep, err := e.svc.Import(e.ctx, alice, e.bucket)
+	if err != nil || rep.Files != 0 || rep.Retimed != 1 {
+		t.Fatalf("resync = %+v, %v", rep, err)
+	}
+	if c, u := stamp("earlier/sync.pdf"); !c.Equal(old) || !u.Equal(old) {
+		t.Fatalf("earlier sync times = %v / %v, want %v", c, u, old)
+	}
+	if c, u := stamp(up.Key); !c.Equal(upCreated) || !u.Equal(upUpdated) {
+		t.Fatalf("uploaded file was retimed: %v / %v", c, u)
+	}
+	if c, _ := stamp("renamed.txt"); !c.Equal(synced) {
+		t.Fatalf("changed file was retimed: %v", c)
+	}
+	if again, _ := e.svc.Import(e.ctx, alice, e.bucket); again.Retimed != 0 {
+		t.Fatalf("repeat resync = %+v", again)
 	}
 }
 

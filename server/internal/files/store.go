@@ -116,9 +116,10 @@ type TreeFile struct {
 
 // ImportObject is an object found in the bucket.
 type ImportObject struct {
-	Key  string
-	Size int64
-	Type string
+	Key      string
+	Size     int64
+	Type     string
+	Modified time.Time // the object's last-modified time in storage; zero if unknown
 }
 
 type ImportResult struct {
@@ -126,6 +127,7 @@ type ImportResult struct {
 	Folders int   `json:"importedFolders"`
 	Skipped int   `json:"skipped"` // already recorded
 	Bytes   int64 `json:"importedBytes"`
+	Retimed int   `json:"retimedFiles"` // files synced earlier that got their storage time back
 }
 
 // Page is a cursor into a file listing, ordered by name then id.
@@ -197,5 +199,7 @@ type Store interface {
 	DeleteUploadLink(ctx context.Context, id string) error
 
 	KnownKeys(ctx context.Context, bucketID string) (map[string]bool, error)
-	Import(ctx context.Context, bucketID, userID string, objs []ImportObject) (ImportResult, error)
+	// Import records objs. seen are objects already recorded: files synced
+	// before their storage time was kept get it back.
+	Import(ctx context.Context, bucketID, userID string, objs, seen []ImportObject) (ImportResult, error)
 }

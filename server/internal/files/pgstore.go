@@ -847,7 +847,7 @@ func folderPaths(ctx context.Context, q querier, bucketID string) (map[string]st
 	return out, nil
 }
 
-func (s *pgStore) Import(ctx context.Context, bucketID, userID string, objs []ImportObject) (ImportResult, error) {
+func (s *pgStore) Import(ctx context.Context, bucketID, userID string, objs, seen []ImportObject) (ImportResult, error) {
 	var res ImportResult
 	err := s.tx(ctx, func(tx pgx.Tx) error {
 		if err := lockBucket(ctx, tx, bucketID); err != nil {
@@ -907,8 +907,14 @@ func (s *pgStore) Import(ctx context.Context, bucketID, userID string, objs []Im
 			if err != nil {
 				return err
 			}
+			// Keep the object's time in storage, so imported files sort by
+			// when they were really added, not by when they were synced.
+			at := now
+			if !o.Modified.IsZero() && o.Modified.Before(now) {
+				at = o.Modified.UTC()
+			}
 			rowsIn = append(rowsIn, []any{ids.New(), segs[len(segs)-1], o.Type, fmt.Sprint(o.Size), o.Key, userID,
-				folder, bucketID, false, now, now})
+				folder, bucketID, false, at, at})
 			known[o.Key] = true
 			res.Files++
 			res.Bytes += o.Size
@@ -920,12 +926,41 @@ func (s *pgStore) Import(ctx context.Context, bucketID, userID string, objs []Im
 				return err
 			}
 		}
+		if res.Retimed, err = retimeSynced(ctx, tx, bucketID, seen); err != nil {
+			return err
+		}
 		if err := addToUser(ctx, tx, userID, res.Bytes); err != nil {
 			return err
 		}
 		return recomputeSizes(ctx, tx, bucketID)
 	})
 	return res, err
+}
+
+// retimeSynced gives files imported by earlier syncs, which stamped them
+// with the time of the sync, their time in storage. Such a file was never
+// changed after the sync (createdAt is still updatedAt) and is recorded
+// clearly later than storage last changed it. A file uploaded through
+// FlexiBuckets is recorded once its bytes are in storage, so it isn't
+// touched.
+func retimeSynced(ctx context.Context, tx pgx.Tx, bucketID string, seen []ImportObject) (int, error) {
+	if len(seen) == 0 {
+		return 0, nil
+	}
+	keys := make([]string, len(seen))
+	times := make([]time.Time, len(seen))
+	for i, o := range seen {
+		keys[i], times[i] = o.Key, o.Modified.UTC()
+	}
+	tag, err := tx.Exec(ctx, `UPDATE "File" f SET "createdAt" = v.m, "updatedAt" = v.m
+		FROM unnest($2::text[], $3::timestamp[]) AS v(k, m)
+		WHERE f."s3CredentialId" = $1 AND f."s3Key" = v.k
+			AND f."createdAt" = f."updatedAt" AND f."updatedAt" > v.m + interval '1 minute'`,
+		bucketID, keys, times)
+	if err != nil {
+		return 0, err
+	}
+	return int(tag.RowsAffected()), nil
 }
 
 // splitKey turns "a//b/c.txt" into [a b c.txt].
