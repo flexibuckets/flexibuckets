@@ -711,7 +711,7 @@ func (s *Service) Import(ctx context.Context, act Actor, bucketID string) (Impor
 	if err != nil {
 		return ImportReport{}, err
 	}
-	var objs []ImportObject
+	var objs, seen []ImportObject
 	var rep ImportReport
 	lctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -725,13 +725,16 @@ func (s *Service) Import(ctx context.Context, act Actor, bucketID string) (Impor
 		}
 		if known[o.Key] {
 			rep.Skipped++
+			if !strings.HasSuffix(o.Key, "/") && !o.LastModified.IsZero() {
+				seen = append(seen, ImportObject{Key: o.Key, Modified: o.LastModified})
+			}
 			return true
 		}
 		if len(objs) >= s.o.ImportLimit {
 			rep.Truncated = true
 			return false
 		}
-		objs = append(objs, ImportObject{Key: o.Key, Size: o.Size, Type: GuessType(o.Key)})
+		objs = append(objs, ImportObject{Key: o.Key, Size: o.Size, Type: GuessType(o.Key), Modified: o.LastModified})
 		return true
 	})
 	if errors.Is(err, context.DeadlineExceeded) {
@@ -740,14 +743,14 @@ func (s *Service) Import(ctx context.Context, act Actor, bucketID string) (Impor
 	if err != nil {
 		return ImportReport{}, err
 	}
-	res, err := s.store.Import(ctx, bucketID, act.UserID, objs)
+	res, err := s.store.Import(ctx, bucketID, act.UserID, objs, seen)
 	if err != nil {
 		return ImportReport{}, err
 	}
 	res.Skipped += rep.Skipped
 	rep.ImportResult = res
 	s.audit.Log(ctx, s.entry(act, v, "BUCKET_IMPORT_OBJECTS", "bucket", bucketID, v.Name, map[string]any{
-		"files": res.Files, "folders": res.Folders, "bytes": res.Bytes, "truncated": rep.Truncated}))
+		"files": res.Files, "folders": res.Folders, "bytes": res.Bytes, "retimed": res.Retimed, "truncated": rep.Truncated}))
 	return rep, nil
 }
 
